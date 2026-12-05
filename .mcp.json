@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "ekiben-mcp": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/home/userniikun/project/ekiben_mcp",
+        "python",
+        "nano_server.py"
+      ],
+      "env": {}
+    }
+  }
+}
