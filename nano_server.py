@@ -28,10 +28,15 @@ def pdf_to_png(pdf_path:str, page:int, dpi: int = 150) -> str:
     return str(out)
 
 @mcp.tool()
-def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image:
+def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
     """PDFの１ページを画像にしてClaudeに見せる。図面の中身を確認したいときに使う
-    pdf_pathはWSLのパス。pageは1から数える。"""
-    with pymupdf.open(pdf_path) as doc:
+    pdf_pathはWSLのパス。pageは1から数える。エラーのときはstrを返す。"""
+    pdf = Path(pdf_path)
+    if not pdf.exists():
+        return f"ファイルが見つかりません。{pdf}"
+    with pymupdf.open(pdf) as doc:
+        if not 1 <= page <= doc.page_count:
+            return f"pageは1-{doc.page_count}で指定してください。"
         pix = doc[page -1].get_pixmap(dpi=dpi)
         return Image(data=pix.tobytes("png"),format="png")
 
