@@ -44,7 +44,7 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 - 依存：`mcp[cli]` 2.3系、`pymupdf` 2.2系。
 - サーバー本体は `nano_server.py`。登録は `.mcp.json`（`uv run --directory ~/project/ekiben_mcp python nano_server.py`）。サーバーを書き換えたら `claude` を開き直すか `/mcp` で再接続する。
 - ekiben2（Windows側）は `/mnt/c/Users/user/Desktop/ekiben2`。作業規約 `AGENTS.md`、手順 `workflow/`、アプリ仕様 `ekiben-app-spec.md`（11章がMCP版）がある。
-- FreeCAD 1.1.4（Windows版）：`/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe`。WSLから呼ぶときは、引数のパスをWindows形式（`C:\...`。`wslpath -w` で変換できる）で渡す。
+- FreeCAD 1.1.4（Windows版）：`/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe`。WSLから呼ぶときは、引数のパスをWindows形式（`C:\...`。`wslpath -w` で変換できる）で渡す。`freecadcmd.exe -c "コード"` に日本語（例：`成果物`）を含めると文字化けして落ちる。FreeCAD側のコードはファイルに分け、開くパスは環境変数＋`WSLENV=名前/p` で渡す（`/p` でWindows形式に自動変換され、日本語も通る）。FreeCADの標準出力はcp932なので、結果は `json.dumps`（ASCIIに逃がす）で返す。
 
 ## MCP SDK 2.x の注意
 
@@ -71,7 +71,7 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 | 2 | 足し算ツール `add` だけの最小サーバー。uv環境作り、`claude mcp add --scope project` で登録 | 道具の定義（名前・説明・引数の型）がClaudeの判断材料になる | 済（2026-12-05） |
 | 3 | `pdf_to_png`：PDFの1ページをPNGに保存してパスを返す。引数の初期値、エラーを文章で返す | 結果（観察）を文章で返すと、Claudeが読んで次の行動を決められる | 済（2026-12-05） |
 | 4 | `view_pdf_page`：画像を `Image` で返してClaudeに直接見せる。dpiとトークンの関係 | 知覚（目）を道具で与える。コンテキスト（Claudeが一度に覚えておける量）とトークンの制約 | 済（2026-12-05）。ページ範囲・ファイル存在のチェック、`-> Image \| str`。範囲外ページでClaudeがエラー文を読んで動く様子を観察した |
-| 5 | FreeCADを動かす：`freecadcmd.exe` をsubprocessで呼び、.FCStd の部品数・BoundBox を読む。タイムアウト、WSL⇔Windowsのパス変換 | 現実世界に働きかける道具の危うさ（時間切れ・失敗）。失敗を隠さず返す | 未 |
+| 5 | FreeCADを動かす：`freecadcmd.exe` をsubprocessで呼び、.FCStd の部品数・BoundBox を読む。タイムアウト、WSL⇔Windowsのパス変換 | 現実世界に働きかける道具の危うさ（時間切れ・失敗）。失敗を隠さず返す。道具が返す情報の細かさがAgentの判断の細かさを決める | 済（2026-12-06）。`inspect_fcstd` と `freecad_inspect.py`。部品名・大きさ・位置を返し、MCP経由で参考モデルとrev003を比較（取付板の厚み12/14、上下補強板の番号の逆転、原点の違いを発見）。timeout=0で時間切れの文章を確認、`int` 型で0.05は呼ぶ前に弾かれることも観察。理解チェック：AIに任せる値は範囲を決めて文章で返す。任意の仕上げ：timeoutの範囲チェック（5〜300秒） |
 | 6 | 状態を読む：`workflow_state.json` を読んで今の工程・次に読む文書を返す `get_state`。承認はツールにしない理由 | 状態管理（Agentは会話を忘れるので外に記録する）。人間の承認（Human-in-the-loop）とAgentの権限の線引き | 未 |
 | 7 | 過去案件の検索 `search_past_cases`：まず1件目（まなびDX-1）をメタデータで検索。データはローカルのみ | 記憶と検索（必要な情報だけ取り出して渡す）。機密データの扱い | 未 |
 | 8〜 | 仕様書11.6の M1〜M6 に沿って本番の形へ（`check_environment`、`create_run`、`render_page` など）。練習コードと本番コードを分けるかどうかはその時点で本人と決める | 複数の道具を組み合わせた計画と、工程ゲートによる「順番を守らせる」設計 | 未 |
@@ -84,6 +84,10 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 - **stdio**：標準入出力。ClaudeとサーバーがプロセスのやりとりでJSONを交換する通信路。だから `print()` は禁止。
 - **docstring**：関数の最初に書く説明文。Claudeがツールを選ぶ手がかりになる。
 - **コンテキスト**：Claudeが一度に見ていられる情報の量。画像や長い結果は消費が大きい。
+- **.FCStd**：FreeCADの保存ファイル。中身はZIPで、部品の一覧（`Document.xml`）、各部品の形（`.brp`）、色などの見た目（`GuiDocument.xml`）、サムネイル画像が入っている。形から大きさを計算するにはFreeCADが必要。
+- **BoundBox**：部品がちょうど入る、軸に沿った箱。`min`（最小角）と`max`（最大角）の座標で表す。
+- **subprocess**：Pythonから別のプログラム（例：`freecadcmd.exe`）を起動して、結果を受け取る仕組み。
+- **timeout**：待つ時間の上限。過ぎたら諦めて、そう伝える。道具が固まってもAgentが止まらないようにする。
 
 ## 未決事項
 

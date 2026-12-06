@@ -7,7 +7,6 @@
         "run",
         "--directory",
         "/home/userniikun/project/ekiben_mcp",
-        "python",
         "nano_server.py"
       ],
       "env": {}
