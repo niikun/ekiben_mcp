@@ -6,7 +6,7 @@
       "args": [
         "run",
         "--directory",
-        "/home/userniikun/project/ekiben_mcp",
+        "${HOME}/project/ekiben_mcp",
         "nano_server.py"
       ],
       "env": {}

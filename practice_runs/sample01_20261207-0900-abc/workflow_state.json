@@ -1,0 +1,9 @@
+{
+    "drawing_id":"sample01",
+    "stage":"modeling",
+    "substage":"review",
+    "model_revision":"rev001",
+    "approval":null,
+    "next_action":"人がモデルを確認して、承認するか決める。",
+    "unresolved":["取付板の厚みが図面から読めない"]
+}

@@ -9,6 +9,8 @@ OUT_DIR = Path(__file__).parent / "out"
 FREECADCMD = "/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe"
 INSPECT_SCRIPT = Path(__file__).parent /"freecad_inspect.py"
 RUNS_DIR = Path("/mnt/c/Users/user/Desktop/ekiben2/成果物")
+if not RUNS_DIR.exists():
+    RUNS_DIR = Path(__file__).parent / "practice_runs"
 
 mcp = MCPServer("ekiben-mcp")
 
