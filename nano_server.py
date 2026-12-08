@@ -11,6 +11,8 @@ INSPECT_SCRIPT = Path(__file__).parent /"freecad_inspect.py"
 RUNS_DIR = Path("/mnt/c/Users/user/Desktop/ekiben2/成果物")
 if not RUNS_DIR.exists():
     RUNS_DIR = Path(__file__).parent / "practice_runs"
+CASES_DIR =Path(__file__).parent /"practice_cases"
+
 
 mcp = MCPServer("ekiben-mcp")
 
@@ -132,5 +134,33 @@ def get_state(run_id: str| None = None, project_name:str=None) -> str:
     lines += [f"- {u}" for u in state.get("unresolved", [])] or ["- なし"]
     return "\n".join(lines)
 
+@mcp.tool()
+def search_cases(keyword:str)->str:
+    """似た部品を作成するときに、過去の事例を確認したくなります。
+    過去の事例を/practice_casesの中のjsonから、keywordをもとに検索して、
+    file名と中身のjsonの値をstrで返す。
+        Args: keyword: str,
+        Returns: str
+        出力は file_name:該当するファイルの名前と,contents:中身で構成される
+        検索結果が複数の場合は、改行して返す
+    """
+    paths = list(CASES_DIR.glob("*.json"))
+    if not paths:
+        return "there is no json file in path"
+    results = ""
+    result_counts = 0
+    for path in paths:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if keyword in str(data):
+            result = f"file_name: {path}\ncontents:{data}"
+            results += result + "\n"
+            result_counts += 1
+    if results =="":
+        return f"{keyword}を含む事例がありません。ほかの言葉で検索してください。"
+    if result_counts >=10:
+        return f"{keyword}を含む事例が10以上になりました。keywordを絞って検索してください。"
+    return results
+
+            
 if __name__ == "__main__":
     mcp.run(transport="stdio")
