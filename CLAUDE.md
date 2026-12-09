@@ -42,9 +42,17 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 - WSL（Ubuntu）上の Claude Code で作業する。このフォルダは `~/project/ekiben_mcp`。
 - uv で管理（`pyproject.toml` ＋ `uv.lock` ＋ `.venv`）。パッケージ追加は `uv add`。グローバルには入れない。
 - 依存：`mcp[cli]` 2.3系、`pymupdf` 2.2系。
-- サーバー本体は `nano_server.py`。登録は `.mcp.json`（`uv run --directory ~/project/ekiben_mcp python nano_server.py`）。サーバーを書き換えたら `claude` を開き直すか `/mcp` で再接続する。
-- ekiben2（Windows側）は `/mnt/c/Users/user/Desktop/ekiben2`。作業規約 `AGENTS.md`、手順 `workflow/`、アプリ仕様 `ekiben-app-spec.md`（11章がMCP版）がある。
-- FreeCAD 1.1.4（Windows版）：`/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe`。WSLから呼ぶときは、引数のパスをWindows形式（`C:\...`。`wslpath -w` で変換できる）で渡す。`freecadcmd.exe -c "コード"` に日本語（例：`成果物`）を含めると文字化けして落ちる。FreeCAD側のコードはファイルに分け、開くパスは環境変数＋`WSLENV=名前/p` で渡す（`/p` でWindows形式に自動変換され、日本語も通る）。FreeCADの標準出力はcp932なので、結果は `json.dumps`（ASCIIに逃がす）で返す。
+- サーバー本体は `nano_server.py`。登録は `.mcp.json`（`uv run --directory ${HOME}/project/ekiben_mcp nano_server.py`。`${HOME}` にして、どのPCでも同じファイルで動くようにしてある）。初めて使うPCでは、Claude Codeの確認で「使う」を選ぶ（「使わない」を選ぶと `.claude/settings.local.json` に記録され、つながらない）。サーバーを書き換えたら `claude` を開き直すか `/mcp` で再接続する。
+- 2台のPCで進める（gitで共有。始めに `git pull`、終わりに commit と push。新しいPCでは最初に `uv sync`）。
+- ekiben2（Windows側）は、1台目のPCでは `/mnt/c/Users/user/Desktop/ekiben2`。2台目（ユーザー名 `kawata`）にはなく、`get_state` は `practice_runs` の練習データを読む。作業規約 `AGENTS.md`、手順 `workflow/`、アプリ仕様 `ekiben-app-spec.md`（11章がMCP版）がある。
+- FreeCAD 1.1.4（Windows版、両PCとも全ユーザー向けでインストール）：`/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe`。WSLから呼ぶときは、引数のパスをWindows形式（`C:\...`。`wslpath -w` で変換できる）で渡す。`freecadcmd.exe -c "コード"` に日本語（例：`成果物`）を含めると文字化けして落ちる。FreeCAD側のコードはファイルに分け、開くパスは環境変数＋`WSLENV=名前/p` で渡す（`/p` でWindows形式に自動変換され、日本語も通る）。FreeCADの標準出力はcp932なので、結果は `json.dumps`（ASCIIに逃がす）で返す。
+
+## 参照資料と評価の基準（`refs/`）
+
+- `refs/prompts/チャット用プロンプト_材料表対応版.md`：最新のチャット用プロンプト（工程①〜⑥。③原図解析→④初版生成→⑤修正指示の反復→⑥FreeCADで3D・最終納品）。同 `_ワークフロー.pdf` は図解。`steel_material_master_rev03.md` は発注先の鋼材材料表。
+- `refs/生成AIチャット用プロンプト_チェックリスト.xlsx`：モデル評価用のシート（24項目、工程別、判定OK/NG/対象外・時間・メモ。例：まなびDX-1.dxf で評価）。**本プロジェクトの評価は、この24項目の指標に合わせる。**
+- **本プロジェクトではFreeCADのMCP利用は可能とする**（決定 2026-12-10）。チェックリストでは、⑥の「FreeCAD利用可否」を「可」として扱い、項目20・22・23（3D生成・照合・FCStd納品）は「対象外」にしない。
+- 新しい概念や設計をここから先取りしない。ステップ8は、この資料と仕様書11.6を読んで、本人と小さく決めながら進める。
 
 ## MCP SDK 2.x の注意
 
@@ -73,7 +81,7 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 | 4 | `view_pdf_page`：画像を `Image` で返してClaudeに直接見せる。dpiとトークンの関係 | 知覚（目）を道具で与える。コンテキスト（Claudeが一度に覚えておける量）とトークンの制約 | 済（2026-12-05）。ページ範囲・ファイル存在のチェック、`-> Image \| str`。範囲外ページでClaudeがエラー文を読んで動く様子を観察した |
 | 5 | FreeCADを動かす：`freecadcmd.exe` をsubprocessで呼び、.FCStd の部品数・BoundBox を読む。タイムアウト、WSL⇔Windowsのパス変換 | 現実世界に働きかける道具の危うさ（時間切れ・失敗）。失敗を隠さず返す。道具が返す情報の細かさがAgentの判断の細かさを決める | 済（2026-12-06）。`inspect_fcstd` と `freecad_inspect.py`。部品名・大きさ・位置を返し、MCP経由で参考モデルとrev003を比較（取付板の厚み12/14、上下補強板の番号の逆転、原点の違いを発見）。timeout=0で時間切れの文章を確認、`int` 型で0.05は呼ぶ前に弾かれることも観察。理解チェック：AIに任せる値は範囲を決めて文章で返す。任意の仕上げ：timeoutの範囲チェック（5〜300秒） |
 | 6 | 状態を読む：`workflow_state.json` を読んで今の工程・次に読む文書を返す `get_state`。承認はツールにしない理由 | 状態管理（Agentは会話を忘れるので外に記録する）。人間の承認（Human-in-the-loop）とAgentの権限の線引き | 済（2026-12-07）。`get_state`（`run_id` か `project_name` で検索、`practice_runs` の練習データ）。存在しない案件では推測せず聞き返す様子を観察。理解チェック：承認するのは人間。任意の仕上げ：エラー文に案件一覧を出す、図面名検索のエラー文の「実行ID」を直す、図面名検索でも `workflow_state.json` の有無を確認する |
-| 7 | 過去案件の検索 `search_past_cases`：まず1件目（まなびDX-1）をメタデータで検索。データはローカルのみ | 記憶と検索（必要な情報だけ取り出して渡す）。機密データの扱い | 済（2026-12-09）。道具名は `search_cases`（`practice_cases` の架空2件、10件以上なら絞るよう返す）。「鉄鋼」で0件の文章を読み、Claudeが `SS400` などに言い換えて呼び直す様子を観察した（別の会話の出力を本人が共有）。理解チェックは未回答（1000件を全部読ませる場合との違い）。任意の仕上げ：説明文に「いつ使うか」を足す、空のkeywordを断る |
+| 7 | 過去案件の検索 `search_cases`（当初の予定名は `search_past_cases`）：まず1件目（まなびDX-1）をメタデータで検索。データはローカルのみ | 記憶と検索（必要な情報だけ取り出して渡す）。機密データの扱い | 済（2026-12-09）。道具名は `search_cases`（`practice_cases` の架空2件、10件以上なら絞るよう返す）。「鉄鋼」で0件の文章を読み、Claudeが `SS400` などに言い換えて呼び直す様子を観察した（別の会話の出力を本人が共有）。理解チェックは未回答（1000件を全部読ませる場合との違い）。任意の仕上げ：説明文に「いつ使うか」を足す、空のkeywordを断る |
 | 8〜 | 仕様書11.6の M1〜M6 に沿って本番の形へ（`check_environment`、`create_run`、`render_page` など）。練習コードと本番コードを分けるかどうかはその時点で本人と決める | 複数の道具を組み合わせた計画と、工程ゲートによる「順番を守らせる」設計 | 未 |
 
 ## 用語集（出てきたら足していく）
@@ -94,5 +102,5 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 
 ## 未決事項
 
-- 本番のMCPサーバーを置く場所：仕様書ではWindows側の `ekiben2\app\ekiben_mcp\`。今はWSLのこのフォルダで学習中。どちらにするかは本人に確認する。
+- 【決定 2026-12-10】練習コードと本番コードは分ける。練習は `nano_server.py`（このまま残す）、本番は別ファイルで新しく作る。置き場所は、仕様書の `ekiben2\app\ekiben_mcp\` ではなく、今のこのフォルダ（gitで2台のPCに共有するため）。ekiben2側へ移す必要が出たら、そのとき本人と決め直す。
 - 学習用ファイル（`page1.png`、講義資料PDF、`__pycache__` など）の整理と、gitで管理するかどうか。
