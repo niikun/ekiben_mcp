@@ -1,0 +1,365 @@
+{
+  "run_id": "20261129-0820-a7k",
+  "drawing_id": "manabiDX-1",
+  "stage": "VERIFIED",
+  "substage": "E05",
+  "last_completed": "final verification (workflow 07) 2026-11-29 JST",
+  "model_revision": "rev003",
+  "models": [
+    {
+      "path": "model/rev003/manabiDX-1_rev003.FCStd",
+      "sha256": "92103D917C3EAE1A528A5CF8DF414B5D4F297312F09E68CB4728A9C27EF44A44",
+      "represented_state": "pre-machining stock for the three ▽▽ surfaces",
+      "parts": [
+        "P01",
+        "P02",
+        "P03",
+        "P04"
+      ],
+      "note": "geometry identical to rev001 (model/rev003/rev003_identity_check.json: vertices, placements, volumes equal, symmetric-difference volume 0); only ModelStatus text changed"
+    },
+    {
+      "path": "model/rev001/manabiDX-1_rev001.FCStd",
+      "sha256": "7E86BAE5BC536975D07F755C45F3CB1D443686AE69B3100E1D9DF64152002464",
+      "note": "kept unchanged; the geometry the user approved"
+    }
+  ],
+  "approval": {
+    "status": "approved",
+    "model": "model/rev003/manabiDX-1_rev003.FCStd",
+    "sha256": "92103D917C3EAE1A528A5CF8DF414B5D4F297312F09E68CB4728A9C27EF44A44",
+    "sha256_reverified_before_recording": true,
+    "revision": "rev003",
+    "time": "2026-11-29 09:33 JST (UTC+9)",
+    "user_message_verbatim": "承認",
+    "context": "直前にユーザーへ「残りの仮置き値でよければ『rev001で承認』と」と依頼した後の発言。プロジェクト会話からコーディネーター経由で転記",
+    "scope": "rev001の形状と配置（素材形状）。provisional_in_rev001 に挙げた仮置き値を含む。製造・発注の承認や、客先・外注先判断の代わりではない",
+    "approved_geometry_file": "model/rev001/manabiDX-1_rev001.FCStd (SHA-256 7E86BAE5BC536975D07F755C45F3CB1D443686AE69B3100E1D9DF64152002464)",
+    "rename": "ユーザーの「承認」(09:33 JST) は rev001 の形状 (7E86BAE5…2464) に対するもの。09:34 JST のユーザー指示「これはrev003としてください。」により rev003 として保存。再保存でハッシュが変わったため、両ハッシュを記録し、形状同一を実測で確認済み。rev002 はユーザー指示により欠番"
+  },
+  "input_sha256": "6FF00891314D6FDBF1340EED13269A9E1B40D046FF7EC182922E9C2E6AB8E751",
+  "input_sha256_after": "6FF00891314D6FDBF1340EED13269A9E1B40D046FF7EC182922E9C2E6AB8E751",
+  "environment": {
+    "freecad": "C:/Program Files/FreeCAD 1.1/bin/freecad.exe, freecadcmd.exe; FreeCAD 1.1.4 Revision 20260928",
+    "freecad_mcp": "not available",
+    "freecad_gui_running": "user instance PID 21884 running throughout (not touched). Previews made in a separate instance with temporary user config (-u, scratchpad), document not saved",
+    "freecadcmd_note": "freecadcmd crashes when given a script path containing Japanese; scripts are run via -c exec(open(env path))",
+    "pdf_tools": "poppler not installed; FreeCAD-bundled Python + zlib + matplotlib"
+  },
+  "checks": {
+    "all_pages_reviewed": true,
+    "dimension_table_complete": true,
+    "view_table_complete": true,
+    "part_table_complete": "yes, P04 plan shape provisional (Q5)",
+    "all_shapes_valid": true,
+    "all_views_compared": true,
+    "save_reopen_verified": true,
+    "gui_display_verified": true,
+    "rev003_geometry_identical_to_rev001": true
+  },
+  "check_results": {
+    "source_comparison": "34 items: pass 23, pass-provisional 7, differs 2 (stock allowance on P01 back: thickness 14, depth 252), not modeled 2 (X48 step, M12)",
+    "contacts": "5 intended contacts (distance 0, common volume 0), no interference",
+    "projection": "V1 1989/2169 drawing pts & 1243/1305 model pts; V2 1246/2124 & 905/1500; V3 858/1110 & 823/1275; all mismatches classified as intended stock differences or edges omitted on the drawing (model/rev001/check_summary.md)",
+    "rev003": "verification.json / compare / previews regenerated under model/rev003 with identical results (34 items: pass 23, pass-provisional 7, differs 2, not modeled 2; projection counts identical; GUI previews regenerated)"
+  },
+  "user_answers": [
+    {
+      "id": "Q10",
+      "received": "2026-11-29 09:23 JST",
+      "text": "▽▽の記号は形状に反映してください",
+      "via": "project conversation, relayed by coordinator",
+      "superseded_by": "Q10 decision 09:24"
+    },
+    {
+      "id": "Q10",
+      "received": "2026-11-29 09:24 JST",
+      "text": "加工前の素材形状で作る",
+      "via": "decision card, relayed by coordinator",
+      "applied_to_model": "rev001"
+    },
+    {
+      "id": "Q7",
+      "received": "2026-11-29 09:25 JST",
+      "text": "Ø105.7の穴：加工前は下穴Ø95.7。進めてください",
+      "via": "project conversation, relayed by coordinator",
+      "applied_to_model": "rev001"
+    },
+    {
+      "id": "Q10a",
+      "received": "2026-11-29 09:33 JST",
+      "text": "取付板背面の削り代2mm",
+      "via": "project conversation, relayed by coordinator",
+      "applied_to_model": "rev001 (already modeled; geometry unchanged, no new revision)",
+      "note": "not a model approval"
+    },
+    {
+      "id": "revision",
+      "received": "2026-11-29 09:34 JST",
+      "text": "これはrev003としてください。",
+      "via": "project conversation, relayed by coordinator",
+      "applied": "model/rev003 created; rev002 intentionally skipped"
+    },
+    {
+      "id": "QD1",
+      "received": "2026-11-29 12:29 JST",
+      "text": "素材寸法+▽▽と仕上げ注記",
+      "via": "decision card, relayed by coordinator",
+      "applied": "drawings/rev003 final"
+    },
+    {
+      "id": "M12_note+DXF",
+      "received": "2026-11-29 12:37 JST",
+      "text": "OK",
+      "context": "M12注記は位置＋溶接後タップのまま／DXF例外1〜3（AC1014・ページDXFのレイヤー・日本語コード）をそのまま受け入れ、ezdxf導入なし",
+      "via": "project conversation, relayed by coordinator"
+    },
+    {
+      "id": "auto",
+      "received": "2026-11-29 12:39 JST",
+      "text": "自動で進めて",
+      "via": "project conversation, relayed by coordinator",
+      "applied": "final delivery steps without further questions; customer/subcontractor items left open"
+    }
+  ],
+  "unresolved": [
+    "rev001の仮置き項目（provisional_in_rev001）に対するユーザー確認",
+    "客先・外注先判断：下穴・ボーリング（D3 外注先）、M12タップの加工範囲（D7）、補強板の重なりの強度（D8 客先）、入隅の逃げ（D4 外注先）について、指示・承認は未取得"
+  ],
+  "references_read": [
+    {
+      "path": "AGENTS.md",
+      "read_before_stage": "S00",
+      "applied_to": "全体フロー",
+      "key_requirements": "承認前にCSV・部品図を作らない、寸法・ビュー・部品の3表、穴径は毎回ユーザー確認"
+    },
+    {
+      "path": "workflow/00-purpose-and-priority.md",
+      "read_before_stage": "S00",
+      "applied_to": "依頼範囲",
+      "key_requirements": "全ページ確認→解析→3D→確認→承認後に図面。未確定を黙って決めない"
+    },
+    {
+      "path": "workflow/00-environment-and-state.md",
+      "read_before_stage": "S00",
+      "applied_to": "実行環境・成果物構成",
+      "key_requirements": "FreeCAD実体と版の記録、新しい実行ID、ライブラリ導入はしない、GUI文書を閉じない、CAD設定を恒久変更しない"
+    },
+    {
+      "path": "workflow/09-startup-checklist.md",
+      "read_before_stage": "S00",
+      "applied_to": "開始チェック",
+      "key_requirements": "フォルダ指定を承認とみなさない、作例と新案件の区別"
+    },
+    {
+      "path": "workflow/10-sequential-modeling-guide.md",
+      "read_before_stage": "S00",
+      "applied_to": "S00〜S09の進め方",
+      "key_requirements": "S04で参照だけでは決まらない値はユーザー確認後に固定、カメラ向きはCoinで直接設定"
+    },
+    {
+      "path": "workflow/reference/manufacturing-hearing/README.md",
+      "read_before_stage": "S00",
+      "applied_to": "分類選択",
+      "key_requirements": "drawing-checks.md の該当行を参照"
+    },
+    {
+      "path": "workflow/reference/manufacturing-hearing/drawing-checks.md",
+      "read_before_stage": "S01",
+      "applied_to": "Q3,Q5,Q6,Q7,Q8,Q9（face, bore, fit, weld, corner）",
+      "key_requirements": "該当部位を番号付き画像で示して確認、判断主体を明示"
+    },
+    {
+      "path": "workflow/reference/manufacturing-hearing/hearing-reference.md",
+      "read_before_stage": "S01",
+      "applied_to": "face(⑦,D1,D2), bore(D3,D7), fit(C,②), weld(D8), corner(D4), groove(⑥)",
+      "key_requirements": "回答は経験例。D3下穴/ボーリング=外注先判断、D7 M12は注文範囲外、D8重なり強度=客先問い合わせ、D4逃げ=外注先判断"
+    },
+    {
+      "path": "workflow/01-input-review.md",
+      "read_before_stage": "S01",
+      "applied_to": "入力棚卸し・寸法対応表",
+      "key_requirements": "全ページ画像確認、投影法を記号と配置で判定、組立寸法と単品寸法の区別"
+    },
+    {
+      "path": "workflow/05e-mechanical-drawing-basics-third-angle.md",
+      "read_before_stage": "S01",
+      "applied_to": "投影法判定・ビュー対応・S07投影照合",
+      "key_requirements": "記号がない場合は未確定として記録、鏡像化しない"
+    },
+    {
+      "path": "workflow/reference/manabi-dx-a/README.md",
+      "read_before_stage": "S01",
+      "applied_to": "投影対応の方法のみ",
+      "key_requirements": "作例の寸法・仮定・4部品構成を自動適用しない"
+    },
+    {
+      "path": "workflow/02-geometry-analysis.md",
+      "read_before_stage": "S03",
+      "applied_to": "ビュー対応表・部品特徴対応表・evidence",
+      "key_requirements": "evidence各項目に bbox/basis/status、derivedに式"
+    },
+    {
+      "path": "workflow/03-freecad-modeling.md",
+      "read_before_stage": "S04",
+      "applied_to": "S04〜S08 モデル生成",
+      "key_requirements": "部品ごとに独立ソリッド、PartId等の属性、保存再読込、静的BREPは履歴なしと明記"
+    },
+    {
+      "path": "workflow/reference/mechanical-drawing-symbols.md",
+      "read_before_stage": "S04",
+      "applied_to": "C表記の角度、▽▽記号",
+      "key_requirements": "C角度を慣習だけで確定しない、表面性状記号から粗さ値を推測しない"
+    },
+    {
+      "path": "workflow/04-model-check-and-approval.md",
+      "read_before_stage": "S06",
+      "applied_to": "照合・承認提示",
+      "key_requirements": "source_comparison、全ビュー投影、部品別画像、未解決・仮定の明示、承認は明確な意思表示のみ"
+    },
+    {
+      "path": "workflow/07-verification-and-delivery.md",
+      "read_before_stage": "S08",
+      "applied_to": "保存再読込・入力ハッシュ・GUI実表示／最終検証",
+      "key_requirements": "正常終了だけで合格としない、GUI確認不可なら未実施と記録、DXF再読込、CSV照合"
+    },
+    {
+      "path": "workflow/05-drawings-and-bom.md",
+      "read_before_stage": "BOM_AND_DRAWING",
+      "applied_to": "部品図・CSVの導線",
+      "key_requirements": "05a〜05d、06を読む"
+    },
+    {
+      "path": "workflow/05a-drawing-scope-and-projection.md",
+      "read_before_stage": "BOM_AND_DRAWING",
+      "applied_to": "部品図の対象・投影",
+      "key_requirements": "承認SHA照合、部品IDと図番の対応、第三角法出力と記号、加工代・後加工の図面表現が確定しなければ確定前に質問"
+    },
+    {
+      "path": "workflow/05b-drafting-standards-and-dimensions.md",
+      "read_before_stage": "BOM_AND_DRAWING",
+      "applied_to": "寸法・注記・jis_checklist",
+      "key_requirements": "規格本文未確認をJIS準拠と表示しない、記載のない材質・公差を補わない、モデルとの差を記録"
+    },
+    {
+      "path": "workflow/05c-freecad-drawings.md",
+      "read_before_stage": "BOM_AND_DRAWING",
+      "applied_to": "TechDrawページ",
+      "key_requirements": "TechDrawページとして保存、再読込でページ数・用紙・表示確認"
+    },
+    {
+      "path": "workflow/05d-dxf.md",
+      "read_before_stage": "BOM_AND_DRAWING",
+      "applied_to": "部品別DXF",
+      "key_requirements": "AC1027、$INSUNITS=4、レイヤー分け、円弧保持、1:1、再読込確認"
+    },
+    {
+      "path": "workflow/06-bom-csv.md",
+      "read_before_stage": "BOM_AND_DRAWING",
+      "applied_to": "BOM CSV",
+      "key_requirements": "標準列、mm3→cm3 3桁、素材体積と明記、UTF-8 BOM、再読込照合"
+    }
+  ],
+  "artifacts": {
+    "analysis": "analysis.md",
+    "evidence": "evidence.json",
+    "assumptions": "assumptions.md",
+    "parameters": "model/rev001/parameters.json",
+    "verification": "model/rev003/verification.json",
+    "check_summary": "model/rev001/check_summary.md",
+    "projection_compare": "model/rev003/compare/",
+    "previews": "model/rev003/previews/",
+    "question_image": "preview/questions/Q01-Q10_markers.png",
+    "bom": "bom/rev003/manabiDX-1_rev003_BOM.csv (rev001 CSV kept, superseded)"
+  },
+  "next_action": "完了（VERIFIED）。残：客先・外注先判断事項（下穴/ボーリング、M12加工範囲、補強板重なり強度、入隅逃げ）、材質等未記入",
+  "provisional_in_rev003": [
+    "Q1 主板高さ220",
+    "Q2 長穴Z25/225（上下対称）",
+    "Q3 P02 +X面は素材で平ら（段差X48・R25は加工で付く）",
+    "Q4 C50・C20は45°",
+    "Q5 上補強板＝下補強板と同形",
+    "Q6 M12は未モデル化（溶接後タップ）、位置X66.5・Y224を記録",
+    "Q8 長穴は貫通、相手ボルト不明",
+    "Q9 重なり7mmは図のとおり、溶接未指定",
+    "Q11 第三角法",
+    "Q12 材質・尺度・公差・溶接・表面処理は未記入"
+  ],
+  "open_question_drawings": "QD1 部品図に素材寸法・仕上げ寸法のどちらを書くか（A推奨：素材寸法＋▽▽と仕上げ注記）、M12の扱い。2026-11-29 09:34 JSTごろ質問済み、未回答",
+  "drawings_draft": {
+    "fcstd": "drawings/rev003/manabiDX-1_rev003_part_drawings_draft.FCStd",
+    "pages": [
+      "P01",
+      "P02",
+      "P03",
+      "P04"
+    ],
+    "pdf_svg": "drawings/rev003/P0x_rev003_draft.pdf/.svg",
+    "png": "preview/rev003/P0x_rev003_draft.png",
+    "page_dxf": "drawings/rev003/dxf/P0x_rev003_draft_page_scale1to2|1to1.dxf (AC1014, paper scale)",
+    "profile_dxf": "drawings/rev003/dxf/P0x_rev003_profile_1to1.dxf (AC1014, INSUNITS=4, 1:1 stock outline, re-read bbox/radii match)",
+    "dims": "25 dimensions, all measured values equal model (verification/rev003/e03_drawings_draft_log.json)",
+    "status": "DRAFT - not final until QD1 answered"
+  },
+  "deviations": [
+    "DXF version AC1014 (FreeCAD 1.1.4 exporters), not AC1027; no ezdxf installed (installs need user OK)",
+    "third-angle symbol derived by mirroring the first-angle symbol in FreeCAD ISO template; not checked against JIS Z 8315 text",
+    "JIS B 0001 / Z 8310 text not consulted; drawings must not be labelled JIS compliant"
+  ],
+  "deliverables": {
+    "drawings/rev003/manabiDX-1_rev003_part_drawings.FCStd": "61D672EA17C74424356949243D7DC9FCCB16939943E143C043F3B6954659CCAA",
+    "drawings/rev003/P01_rev003.pdf": "24741ECB1C31B6B6ECD024E209A36893FD1931346BDC5578323C582FA9575C06",
+    "drawings/rev003/P01_rev003.svg": "9CF91FEFDE46B11BBD84C023C8088CE0CD03C0EB08246AFB58C9A5BD9E09974A",
+    "drawings/rev003/P02_rev003.pdf": "ABB5C3C1EE1179D02365C151C68F6275A2DFE65CA2C38C3AFA7BB59E03FBEA57",
+    "drawings/rev003/P02_rev003.svg": "530D57ABF672913259BE850D08936ACC863528B0856683181E6373C1466659C3",
+    "drawings/rev003/P03_rev003.pdf": "F7BD9BCE472798072347F11901831AD3E5A82DB526B571D80A4A19ACA1CBE9FD",
+    "drawings/rev003/P03_rev003.svg": "74A4AD0B501EA0301F18D64A9430593781560DA3DE6F4C0E79FB06E8DE6798A6",
+    "drawings/rev003/P04_rev003.pdf": "C9142FB6BA46D05AF3F429DB986E95DA5BEA45933E17CE47D2A5ECE14B248845",
+    "drawings/rev003/P04_rev003.svg": "F2F5EE53C5D7BDAD2766F81CF3E0F7F1478DF4DD8AA9E571D5D0DA94306E161A",
+    "drawings/rev003/dxf/P01_rev003_page_scale1to2.dxf": "FD8C28192FF0C18D36EADE48A9E68FD11823FFC8BC814008FFC30FE8B2D3CEE3",
+    "drawings/rev003/dxf/P01_rev003_profile_1to1.dxf": "744E426455B8A69D8979019A0DA94E4D77B471215E9A536338468626366E33D8",
+    "drawings/rev003/dxf/P02_rev003_page_scale1to2.dxf": "EFF2D4EB2D8030109A83EA9DEF7CEEFE6A9BD1C78956746E9538AA72AD48447E",
+    "drawings/rev003/dxf/P02_rev003_profile_1to1.dxf": "E6B88821AC1AC1FD372DFB0BF4B15AC733B4EA507A7D0734EE9FED4091A32D70",
+    "drawings/rev003/dxf/P03_rev003_page_scale1to1.dxf": "414854F226DD736755F9C6CC2EE1BEA7312876FA2120EE27A960B62D0816C91A",
+    "drawings/rev003/dxf/P03_rev003_profile_1to1.dxf": "9BFE0B367CA21F99C3D0C3E41F6BC522CAFECA32B5684F30945E6848048384D4",
+    "drawings/rev003/dxf/P04_rev003_page_scale1to1.dxf": "83FC124D8587873E9768EC6988E837ECB4B32495ED9C1D21FBAD0AE7E4A4DC84",
+    "drawings/rev003/dxf/P04_rev003_profile_1to1.dxf": "9BFE0B367CA21F99C3D0C3E41F6BC522CAFECA32B5684F30945E6848048384D4",
+    "preview/rev003/P01_rev003.png": "E3A6515A3DB78EE57234D97036D2C31C017910D83110F3C384B3AE7603AC8984",
+    "preview/rev003/P02_rev003.png": "16F5E0E8D8EBAB412DCF2E5AA80DEA8614F5946E054499CFDA6E6CCD20CE67DB",
+    "preview/rev003/P03_rev003.png": "5709E62218D7767869EED3EA44514EB721757983E6C7BD9F8F824C8475A00A8D",
+    "preview/rev003/P04_rev003.png": "5AB06C475597D1DC7F1795BDDA7D43C3B4E24B02193B4AAB37D389F468EEEEE1",
+    "bom/rev003/manabiDX-1_rev003_BOM.csv": "4EF25010FC50E8997161E4772C83D9359F963742BB8A8D77FECDABFC0EA1E08E"
+  },
+  "verification": {
+    "file": "verification/rev003/final_verification.json",
+    "jis_checklist": "verification/rev003/jis_checklist.json",
+    "results": "model/input hash unchanged; drawings FCStd reopened: 4 pages A3 420x297, third angle, title block rev003; 29 dims = model; SVG/PDF contain Japanese title & ▽▽; PNG previews rendered from GUI-exported SVG; profile DXF 1:1 re-read bbox/radii match; BOM rows/IDs/volumes/total match"
+  },
+  "verification_exceptions": [
+    "DXF version AC1014 (requirement AC1027)",
+    "page DXFs (paper scale) use layers per TechDraw view/dimension object, not outline/hidden/center/dimension/text/frame layers; title block/frame not included",
+    "page DXF Japanese TEXT stored as UTF-8 while header DWGCODEPAGE=ANSI_1252: FreeCAD re-import could not decode, display in other CAD not verified (profile 1:1 DXFs contain no text)",
+    "centre lines and step-range lines export as dashed (not chain) lines in SVG/PDF",
+    "third-angle symbol not checked against JIS text; no JIS compliance claimed",
+    "page labels show suffix 001 (e.g. P01_取付板001) due to label clash with part objects"
+  ],
+  "verification_exceptions_user_accepted": [
+    "DXF version AC1014 (requirement AC1027)",
+    "page DXFs (paper scale) use layers per TechDraw view/dimension object, not outline/hidden/center/dimension/text/frame layers; title block/frame not included",
+    "page DXF Japanese TEXT stored as UTF-8 while header DWGCODEPAGE=ANSI_1252: FreeCAD re-import could not decode, display in other CAD not verified (profile 1:1 DXFs contain no text)"
+  ],
+  "verification_exceptions_open": [
+    "centre lines and step-range lines export as dashed (not chain) lines in SVG/PDF",
+    "third-angle symbol not checked against JIS text; no JIS compliance claimed",
+    "page labels show suffix 001 (e.g. P01_取付板001) due to label clash with part objects"
+  ],
+  "drawing_reissue": "2026-11-29: P03/P04注記4の「仮置き」表記を「加工範囲は客先確認事項」に変更して再生成・再検証。旧出力は drawings/rev003/superseded_note-provisional/ に退避（上書きなし）",
+  "open_items_for_customer_or_subcontractor": [
+    "下穴・ボーリング仕上げ（外注先判断）",
+    "M12タップの加工範囲（客先確認）",
+    "補強板と主板の重なり7mmで強度が足りるか（客先問い合わせ）",
+    "入隅の逃げ（外注先判断）",
+    "材質・公差・溶接・表面処理（元図面に記載なし、未記入）"
+  ],
+  "completed": "2026-11-29 JST"
+}
