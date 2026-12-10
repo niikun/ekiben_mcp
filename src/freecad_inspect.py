@@ -1,4 +1,4 @@
-# FreeCADの中で動くスクリプト。nano_server.py から freecadcmd.exe 経由で呼ばれる。
+# FreeCADの中で動くスクリプト。ekiben_server.py から freecadcmd.exe 経由で呼ばれる。
 # 開くファイルのパスは環境変数 FCSTD_PATH で受け取る（Windows形式に変換済み）。
 import json
 import os
@@ -21,5 +21,5 @@ for o in shapes:
     object_names.append(o.Label)
     object_sizes.append(size)
 
-# 目印「RESULT 」を付けて1行で出す。nano_server.py はこの行だけを拾う。
+# 目印「RESULT 」を付けて1行で出す。ekiben_server.py はこの行だけを拾う。
 print("RESULT " + json.dumps({"objects": len(doc.Objects), "shapes": len(shapes), "object_names":object_names, "object_bbs": object_bbs, "object_sizes": object_sizes}))

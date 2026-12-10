@@ -1,12 +1,14 @@
 import json
 import os
 import subprocess
-from pathlib import Path 
-from typing import List
-from mcp.server.mcpserver import MCPServer
+from pathlib import Path
+
+import pymupdf
+from mcp.server.mcpserver import Image, MCPServer
 
 FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
-
+INSPECT_SCRIPT = Path(__file__).parent / "freecad_inspect.py"
+OUT_DIR = Path(__file__).parent.parent / "out"
 RUNS_DIR = Path("/mnt/c/Users/user/Desktop/ekiben2/成果物")
 if not RUNS_DIR.exists():
     RUNS_DIR = Path(__file__).parent.parent/ "practice_runs"
@@ -35,7 +37,7 @@ def check_environment() -> str:
     return f"FreeCADは見つかりましたが、動きませんでした（終了コード{proc.returncode}）。出力の最後：{proc.stdout[-200:]}。エラー出力：{proc.stderr}"
 
 @mcp.tool()
-def list_runs() -> List[str]:
+def list_runs() -> list[str]:
     """最初に作業のrun_idを確認するために、過去の成果物のなかに含まれるすべての事例について、
     '図面ID_実行ID'をlistとして出力する。もし、成果物がなければ練習データを使う。"""
     paths = list(RUNS_DIR.glob("*"))
@@ -43,7 +45,7 @@ def list_runs() -> List[str]:
 
 
 @mcp.tool()
-def get_state(run_id: str| None = None, project_name:str=None) -> str:
+def get_state(run_id: str| None = None, project_name:str | None=None) -> str:
     """ekiben2の実行（案件）の今の状態を返す：工程、モデルの版、承認の状態、未解決事項、次にやること。
     run_idまたはproject_nameで検索することができる。
     run_idは実行ID（例：20261129-0820-a7k）。project_nameは図面名で確認できます。
@@ -118,7 +120,74 @@ def search_cases(keyword:str)->str:
         return f"{keyword}を含む事例が10以上になりました。keywordを絞って検索してください。"
     return results
 
+@mcp.tool()
+def pdf_to_png(pdf_path:str, page:int, dpi: int = 150) -> str:
+    """PDFの画像を読みたいときに、PNG画像にして保存し、保存先のパスを返す
+    pdf_pathはWSLのパス（例：/mnt/c/Users/...。pageは1から数える。"""
+    pdf = Path(pdf_path)
+    if not pdf.exists():
+        return f"ファイルが見つかりません： {pdf}"
+    OUT_DIR.mkdir(exist_ok=True)
+    with pymupdf.open(pdf) as doc:
+        if not 1 <= page <= doc.page_count:
+            return f"pageは1-{doc.page_count}で指定してください。"
+        pix = doc[page -1].get_pixmap(dpi=dpi)
+        out = OUT_DIR/f"{pdf.stem}_p{page}.png"
+        pix.save(out)
+    return str(out)
+
+@mcp.tool()
+def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
+    """PDF図面を読みたいときに、PDFのうち指定した1ページを画像にしてClaudeに見せる。図面の中身を確認したいときに使う
+    pdf_pathはWSLのパス。pageは1から数える。エラーのときはstrを返す。"""
+    pdf = Path(pdf_path)
+    if not pdf.exists():
+        return f"ファイルが見つかりません。{pdf}"
+    with pymupdf.open(pdf) as doc:
+        if not 1 <= page <= doc.page_count:
+            return f"pageは1-{doc.page_count}で指定してください。"
+        pix = doc[page -1].get_pixmap(dpi=dpi)
+        return Image(data=pix.tobytes("png"),format="png")
+
+@mcp.tool()
+def inspect_fcstd(fcstd_path: str, timeout: int = 60) -> str:
+    """FreeCADのモデル(.FCStd)を開き、オブジェクトの数、位置、名前、サイズ(mm)を返す。
+    fcstd_pathはWSLのパス（例：/mnt/c/Users/...）。ファイルは読むだけで変更しない。"""
+    fcstd = Path(fcstd_path)
+    if not fcstd.exists():
+        return f"ファイルが見つかりません：{fcstd}"
+    if fcstd.suffix != ".FCStd":
+        return f".FCStdファイルを指定してください：{fcstd.name}"
+    if not 5 <= timeout <= 300:
+        return f"timeoutは5〜300秒で指定してください（今は{timeout}秒）。"
+
+    # ① スクリプトのパスをWindows形式に変換
+    script_win = subprocess.run(
+        ["wslpath", "-w", str(INSPECT_SCRIPT)], capture_output=True, text=True
+    ).stdout.strip()
+    if not script_win:
+        return f"スクリプトのパスをWindows形式に変換できませんでした：{INSPECT_SCRIPT}"
+    # ② 開くファイルのパスは環境変数で渡す。WSLENVの「/p」でWindows形式に自動変換される
+    env = {**os.environ, "FCSTD_PATH": str(fcstd), "WSLENV": "FCSTD_PATH/p"}
+
+    # ③ FreeCADを起動して、終わるのを待つ（timeout秒で諦める）
+    try:
+        proc = subprocess.run(
+            [str(FREECADCMD), script_win], env=env, capture_output=True, text=True, timeout=timeout
+        )
+    except subprocess.TimeoutExpired:
+        return f"FreeCADが{timeout}秒以内に終わりませんでした。ファイルが大きすぎるか、FreeCADが固まった可能性があります。"
+
+    # ④ 出力から「RESULT 」の行だけ拾う
+    for line in proc.stdout.splitlines():
+        if line.startswith("RESULT "):
+            r = json.loads(line[len("RESULT "):])
+            return (f"オブジェクト{r['objects']}個（うち形状あり{r['shapes']}個）、"
+                    f"各オブジェクトの名前={r['object_names']} "
+                    f"各オブジェクトの大きさ = {r['object_sizes']} mm "
+                    f"各オブジェクトの位置(min=最小角, max=最大角) = {r['object_bbs']} mm")
+    return f"FreeCADから結果が返りませんでした。終了コード{proc.returncode}、出力の最後：{proc.stdout[-300:]}"
+
+
 if __name__=="__main__":
     mcp.run(transport="stdio")
-
-
