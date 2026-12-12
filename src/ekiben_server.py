@@ -2,6 +2,10 @@ import json
 import os
 import subprocess
 from pathlib import Path
+import hashlib
+import secrets
+import shutil
+from datetime import datetime
 
 import pymupdf
 from mcp.server.mcpserver import Image, MCPServer
@@ -9,9 +13,7 @@ from mcp.server.mcpserver import Image, MCPServer
 FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
 INSPECT_SCRIPT = Path(__file__).parent / "freecad_inspect.py"
 OUT_DIR = Path(__file__).parent.parent / "out"
-RUNS_DIR = Path("/mnt/c/Users/user/Desktop/ekiben2/成果物")
-if not RUNS_DIR.exists():
-    RUNS_DIR = Path(__file__).parent.parent/ "practice_runs"
+RUNS_DIR =  Path(__file__).parent.parent/ "practice_runs"
 CASES_DIR =Path(__file__).parent.parent /"practice_cases"
     
 mcp = MCPServer("ekiben")
@@ -195,6 +197,32 @@ def inspect_fcstd(fcstd_path: str, timeout: int = 60) -> str:
                     f"各オブジェクトの位置(min=最小角, max=最大角) = {r['object_bbs']} mm")
     return f"FreeCADから結果が返りませんでした。終了コード{proc.returncode}、出力の最後：{proc.stdout[-300:]}"
 
+@mcp.tool()
+def create_run(pdf_path:str) -> dict | str:
+    """
+    プロジェクトを開始する最初に使います。図面のpdfのpathを受け取り、
+    - run_id（このプロジェクトのid）を作成。
+    - RUNS_DIRにプロジェクト専用のフォルダを作成して、図面pdfを保存する。
+    図面のsha256とページ数を計算する。
+    run_id,フォルダ,sha256,ページ数をdictで返す。
+    """
+    if pdf_path[-4:].lower() != ".pdf":
+        return f"{pdf_path}はpdfファイルではありません。pdfファイルを指定してください。"
+    pdf = Path(pdf_path)
+    if not pdf.exists():
+        return f"{pdf}は存在しません。正しいファイルを指定してください。"    
+    run_id = datetime.now().strftime("%Y%m%d-%H%M-") + secrets.token_hex(2)[:3]
+    folder_name = f"{RUNS_DIR}/{pdf.stem}_{run_id}"
+    file_name = folder_name + f"/input/{pdf.name}"
+    Path(folder_name+"/input").mkdir(parents=True)
+    sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+    shutil.copy2(pdf, Path(file_name))
+    with pymupdf.open(pdf) as doc:
+        if doc.page_count <= 0:
+            return f"pdfのページ数が{doc.page_count}です。"
+        pages = doc.page_count
+    return {"run_id":run_id,"folder":folder_name,"sha256":sha,"pages":pages}
 
+    
 if __name__=="__main__":
     mcp.run(transport="stdio")
