@@ -63,10 +63,13 @@ def get_state(run_id: str| None = None, project_name:str | None=None) -> str:
     elif not run_id and project_name:
         runs = list(RUNS_DIR.glob(f"{project_name}_*"))
         if not runs:
-            return f"実行ID {project_name} に合致するフォルダが {RUNS_DIR} にありません。"
+            return f"project name {project_name} に合致するフォルダが {RUNS_DIR} にありません。"
         if len(runs) > 1:
             return f"図面{project_name}のプロジェクトが{len(runs)}個あります。run_idを設定してください。"
         state_file = runs[0] / "workflow_state.json"
+        if not state_file.exists():
+            return f"{runs[0].name} に workflow_state.json がありません。"
+
     else:       
         return "run_idまたはproject_nameを指定してください。"
 
@@ -124,6 +127,8 @@ def search_cases(keyword:str)->str:
 def pdf_to_png(pdf_path:str, page:int, dpi: int = 150) -> str:
     """PDFの画像を読みたいときに、PNG画像にして保存し、保存先のパスを返す
     pdf_pathはWSLのパス（例：/mnt/c/Users/...。pageは1から数える。"""
+    if pdf_path[-4:].lower() != ".pdf":
+        return f"{pdf_path}がpdfではありません。.pdfファイルを指定してください。"
     pdf = Path(pdf_path)
     if not pdf.exists():
         return f"ファイルが見つかりません： {pdf}"
@@ -140,6 +145,8 @@ def pdf_to_png(pdf_path:str, page:int, dpi: int = 150) -> str:
 def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
     """PDF図面を読みたいときに、PDFのうち指定した1ページを画像にしてClaudeに見せる。図面の中身を確認したいときに使う
     pdf_pathはWSLのパス。pageは1から数える。エラーのときはstrを返す。"""
+    if pdf_path[-4:].lower() != ".pdf":
+        return f"{pdf_path}がpdfではありません。.pdfファイルを指定してください。"
     pdf = Path(pdf_path)
     if not pdf.exists():
         return f"ファイルが見つかりません。{pdf}"
