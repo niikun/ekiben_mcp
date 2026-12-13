@@ -46,6 +46,7 @@ def list_runs() -> list[str]:
     return [path.name for path in paths if path.is_dir()]
 
 
+
 @mcp.tool()
 def get_state(run_id: str| None = None, project_name:str | None=None) -> str:
     """ekiben2の実行（案件）の今の状態を返す：工程、モデルの版、承認の状態、未解決事項、次にやること。
@@ -213,15 +214,54 @@ def create_run(pdf_path:str) -> dict | str:
         return f"{pdf}は存在しません。正しいファイルを指定してください。"    
     run_id = datetime.now().strftime("%Y%m%d-%H%M-") + secrets.token_hex(2)[:3]
     folder_name = f"{RUNS_DIR}/{pdf.stem}_{run_id}"
-    file_name = folder_name + f"/input/{pdf.name}"
+    pdf_file_name = folder_name + f"/input/{pdf.name}"
     Path(folder_name+"/input").mkdir(parents=True)
     sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
-    shutil.copy2(pdf, Path(file_name))
+    shutil.copy2(pdf, Path(pdf_file_name))
     with pymupdf.open(pdf) as doc:
         if doc.page_count <= 0:
             return f"pdfのページ数が{doc.page_count}です。"
         pages = doc.page_count
+    workflow_state_path = f"{folder_name}/workflow_state.json"
+    with open(workflow_state_path,"w",encoding="utf-8") as f:
+        f.write(json.dumps({"run_id":run_id,
+         "drawing_id":pdf.stem,
+         "stage":"INPUT_REVIEW",
+         "substage":"③",
+         "input_sha256":sha,
+         "model_revision":None,
+         "approval":None,
+         "unresolved":[],
+         "references_read":[],
+         "next_action":"search_section_from_promptsに③を渡して③のやり方を確認する。"
+         },ensure_ascii=False,indent=2))
     return {"run_id":run_id,"folder":folder_name,"sha256":sha,"pages":pages}
+
+@mcp.tool()
+def search_section_from_prompts(word:str) -> dict | str:
+    """各工程を始める前に、作業を進めるために、chat_promptから指示を確認する必要があります。
+    そのために、必要な作業、資料などに関するword("②"や"製作ルール"など) がchat_promptのheadingに記載されているか探すツールです。
+    検索するwordを引数に入れると、chat_promptのheadingの中から該当するsectionのテキストをリストで返します。
+    また、該当するsectionが見つかったかどうかもbool値で戻します。
+    もし、該当するものがなければ、すべてのheadingのリストとFalseを返します。
+    """
+    if not word:
+        return "検索するための言葉を引数に入れてください。"
+    prompt_path = Path(__file__).parent.parent /"refs/prompts/chat_prompt.md"
+    with open(prompt_path, "r", encoding="utf-8") as f:
+        prompt = f.read()
+        prompt = "\n" + prompt
+    sections = prompt.split("\n### ")[1:]
+    headings = [section.splitlines()[0] for section in sections]
+    is_found = False
+    results = []
+    for (section, heading) in zip(sections,headings):
+        if word in heading:
+            results.append(section)
+            is_found = True
+    if not is_found:
+        return {"is_found":is_found,"headings":headings}
+    return {"is_found":is_found,"sections":results}
 
     
 if __name__=="__main__":
