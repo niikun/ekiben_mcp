@@ -6,7 +6,7 @@ import hashlib
 import secrets
 import shutil
 from datetime import datetime
-
+from typing import Literal
 import pymupdf
 from mcp.server.mcpserver import Image, MCPServer
 
@@ -14,8 +14,7 @@ FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
 INSPECT_SCRIPT = Path(__file__).parent / "freecad_inspect.py"
 OUT_DIR = Path(__file__).parent.parent / "out"
 RUNS_DIR =  Path(__file__).parent.parent/ "practice_runs"
-CASES_DIR =Path(__file__).parent.parent /"practice_cases"
-ACTIONS = []
+CASES_DIR =Path(__file__).parent.parent / "practice_cases"
     
 mcp = MCPServer("ekiben")
 
@@ -365,6 +364,31 @@ def search_section_from_prompts(run_id:str, word:str) -> dict | str:
     with open(workflow_state_file_path, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
     return {"is_found":is_found,"sections":results}
+
+@mcp.tool()
+def add_question(run_id:str, question:str) -> str:
+    """作業中に発生した未解決の課題をworkflow_state.jsonの”unresolved"に
+    加えて、記録しておくためのツール」。
+    Args: 
+        run_id: str  対象となるプロジェクトのrun_id
+        question: str  作業中に発生した疑問
+    Returns:
+        is_recorded: str  記録したかをstrで返す。
+    """
+    if not run_id:
+        return "run_idを指定して下さい。"
+    project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_path:
+        return f"{run_id}を含むプロジェクトがありません。"
+    workflow_state_path = list(project_path[0].glob("workflow_state.json"))
+    if not workflow_state_path:
+        return f"{workflow_state_path}にworkflow_state.jsonがありません。"
+    with open(workflow_state_path[0], "r", encoding="utf-8") as f:
+        state = json.load(f)
+    unresolved = state.get("unresolved",[])
+    unresolved.append(question)
+    return unresolved
+
 
 if __name__=="__main__":
     mcp.run(transport="stdio")
