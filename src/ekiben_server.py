@@ -97,7 +97,15 @@ def get_state(run_id: str| None = None, project_name:str | None=None) -> str:
         f"次にやること：{state.get('next_action')}",
         "未解決事項：",
     ]
-    lines += [f"- {u}" for u in state.get("unresolved", [])] or ["- なし"]
+    if len(state.get("unresolved",[])) > 0:
+        for u in state.get("unresolved",[]):
+            lines.append(f"{u.get('id','?')}({u.get('status','?') })"
+                        f"課題:{u.get('text','?')},"
+                        f"決定者:{u.get('decider','?')}"
+                                )
+    else:
+        lines.append("なし")
+
     return "\n".join(lines)
 
 @mcp.tool()
