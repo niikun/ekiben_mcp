@@ -15,6 +15,7 @@ INSPECT_SCRIPT = Path(__file__).parent / "freecad_inspect.py"
 OUT_DIR = Path(__file__).parent.parent / "out"
 RUNS_DIR =  Path(__file__).parent.parent/ "practice_runs"
 CASES_DIR =Path(__file__).parent.parent /"practice_cases"
+ACTIONS = []
     
 mcp = MCPServer("ekiben")
 
@@ -160,6 +161,77 @@ def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
         return Image(data=pix.tobytes("png"),format="png")
 
 @mcp.tool()
+def extract_page(run_id:str, page: int) ->dict | str:
+    """図面の中で、寸法に悩んだ際、実際の図面の座標から判断するために使います。
+    run_idの図面の指定pageに含まれる文字、線を座標付き数字で出力します。
+    Args:
+        run_id: str projectのrun_id
+        page: int 読み込みたいpage
+    Returns:
+            dict:
+                "words":list[文字,左上のx, 左上のy, 右下のx, 右下のy],
+                "lines":list[始点のx, 始点のy, 終点のx, 終点のy],
+                "curves":int  curvesの個数,
+                "curve_boxes":list[width, height,左上のx, 左上のy]  曲線のまとまりを囲む四角の幅と高さと左上のx,y。円なら幅＝直径
+            座標の単位はpt(1/72インチ)。紙の上の位置で実際のmmではない。
+            view_pdf_page の画像と同じ向き。
+    """
+    run_id_path = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if len(run_id_path) == 0:
+        return f"{run_id}を含むプロジェクトがありません。run_idを確認してください。"
+    pdf = list(run_id_path[0].glob(f"input/*.pdf"))
+    if not pdf:
+        return f"{run_id_path[0]}/inputに、pdfが見つかりません。図面を確認してください。"
+    with pymupdf.open(pdf[0]) as doc:
+        if not 1 <= page <= doc.page_count:
+            return f"pageは1-{doc.page_count}で指定してください。"
+        p = doc[page -1]
+        m = p.rotation_matrix # view_pdf_page の画像と同じ向きにする
+        words = []
+        lines = []
+        curve_boxes = []
+        curves = 0
+        for w in p.get_text("words"):
+            r = pymupdf.Rect(w[:4]) * m
+            words.append([
+                w[4],            # 文字
+                round(r.x0, 1),  # 左上x
+                round(r.y0, 1),  # 左上y 
+                round(r.x1, 1),  # 右下x
+                round(r.y1, 1),  # 右下y
+                ])
+        for d in p.get_drawings():
+            has_curve = False
+            for item in d["items"]:
+                if item[0] == "l":      # lineの場合
+                    a = item[1] * m
+                    b = item[2] * m
+                    lines.append([
+                        round(a.x, 1),  # 始点のx
+                        round(a.y, 1),  # 始点のy
+                        round(b.x, 1),  # 終点のx
+                        round(b.y, 1)   # 終点のy
+                    ])
+                else:
+                    curves += 1         # 曲線の個数
+                    has_curve = True
+            if has_curve:
+                r = d["rect"] * m
+                curve_boxes.append([
+                    round(r.width,1), 
+                    round(r.height, 1),
+                    round(r.x0,1),
+                    round(r.y0,1)
+                ])
+
+    return {"words":words,
+            "lines":lines,
+            "curves":curves,
+            "curve_boxes":curve_boxes,
+            "unit":"pt"}
+
+
+@mcp.tool()
 def inspect_fcstd(fcstd_path: str, timeout: int = 60) -> str:
     """FreeCADのモデル(.FCStd)を開き、オブジェクトの数、位置、名前、サイズ(mm)を返す。
     fcstd_pathはWSLのパス（例：/mnt/c/Users/...）。ファイルは読むだけで変更しない。"""
@@ -238,12 +310,17 @@ def create_run(pdf_path:str) -> dict | str:
     return {"run_id":run_id,"folder":folder_name,"sha256":sha,"pages":pages}
 
 @mcp.tool()
-def search_section_from_prompts(word:str) -> dict | str:
-    """各工程を始める前に、作業を進めるために、chat_promptから指示を確認する必要があります。
+def search_section_from_prompts(run_id:str, word:str) -> dict | str:
+    """各工程を始める前に、chat_promptから指示を確認する必要があります。
     そのために、必要な作業、資料などに関するword("②"や"製作ルール"など) がchat_promptのheadingに記載されているか探すツールです。
-    検索するwordを引数に入れると、chat_promptのheadingの中から該当するsectionのテキストをリストで返します。
-    また、該当するsectionが見つかったかどうかもbool値で戻します。
-    もし、該当するものがなければ、すべてのheadingのリストとFalseを返します。
+    Args:
+        run_id: str 対象とするrun_id
+        word: str promptから抽出したいword
+    Returns:
+        dict:
+            is_found: bool wordがheadingの中にあったかどうか。
+            section: list(str) headingにwordが含まれていたsectionの全文のリスト
+    もし、該当するheadingがなければ、すべてのheadingのリストとFalseを返します。
     """
     if not word:
         return "検索するための言葉を引数に入れてください。"
@@ -255,14 +332,32 @@ def search_section_from_prompts(word:str) -> dict | str:
     headings = [section.splitlines()[0] for section in sections]
     is_found = False
     results = []
+    heading_results = []
     for (section, heading) in zip(sections,headings):
         if word in heading:
             results.append(section)
+            heading_results.append(heading)
             is_found = True
     if not is_found:
         return {"is_found":is_found,"headings":headings}
+    run_id_path = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if len(run_id_path) == 0:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    workflow_state_file_path = run_id_path[0]/"workflow_state.json"
+    if not workflow_state_file_path.exists():
+        return f"{run_id}にworkflow_state.jsonがありません。"
+    with open(workflow_state_file_path, "r", encoding="utf-8") as f:
+        state = json.load(f)
+    for heading_result in heading_results:
+        if not heading_result in state["references_read"]:
+            state["references_read"].append(heading_result)
+    for ref in state["references_read"]:
+        if ref.startswith(state["substage"]):
+            state["next_action"]= "view_pdf_pageを使って、全ページの確認、3表を作る。"
+    with open(workflow_state_file_path, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
     return {"is_found":is_found,"sections":results}
 
-    
 if __name__=="__main__":
     mcp.run(transport="stdio")
+

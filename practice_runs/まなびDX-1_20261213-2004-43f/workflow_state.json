@@ -1,0 +1,18 @@
+{
+  "run_id": "20261213-2004-43f",
+  "drawing_id": "まなびDX-1",
+  "stage": "INPUT_REVIEW",
+  "substage": "③",
+  "input_sha256": "6ff00891314d6fdbf1340eed13269a9e1b40d046ff7ec182922e9c2e6ab8e751",
+  "model_revision": null,
+  "approval": null,
+  "unresolved": [],
+  "references_read": [
+    "全体の注意事項（①②③④⑤⑥共通）",
+    "全体の進行フロー（①②③④⑤⑥共通）",
+    "この案件に適用する5つの製作ルール（①②③④⑤⑥共通）",
+    "発注先材料表を優先する鋼材選定・重量計算ルール（③④⑤⑥）",
+    "③ 原図・材料表の解析、初版の採用案と識別番号の設定（事前回答不要）"
+  ],
+  "next_action": "view_pdf_pageを使って、全ページの確認、3表を作る。"
+}
