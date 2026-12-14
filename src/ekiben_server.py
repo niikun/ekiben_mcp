@@ -319,7 +319,8 @@ def create_run(pdf_path:str) -> dict | str:
 @mcp.tool()
 def search_section_from_prompts(run_id:str, word:str) -> dict | str:
     """各工程を始める前に、chat_promptから指示を確認する必要があります。
-    そのために、必要な作業、資料などに関するword("②"や"製作ルール"など) がchat_promptのheadingに記載されているか探すツールです。
+    そのために、必要な作業、資料などに関するword("②"や"製作ルール"など) が
+    chat_promptのheadingに記載されているか探すツールです。
     Args:
         run_id: str 対象とするrun_id
         word: str promptから抽出したいword
@@ -396,6 +397,68 @@ def add_question(run_id:str, question:str, decider:Literal["自社","客先","�
     with open(workflow_state_path[0], "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
     return new_item
+
+@mcp.tool()
+def submit_table(
+    run_id:str, kind:Literal["dimensions", "views", "parts"], rows:list[dict[str, str]]
+    ) ->dict | str:
+    """
+    寸法、ビュー対応、部品について、発見した時に記録する関数です。
+    Args:
+        run_id:str  プロジェクトのrun_id
+        kind: Literal["dimensions", "views", "parts"] (寸法対応表・ビュー対応表・部品対応表）
+        rows: list[dict[str,str]]  各表をdictのlistとして保持している。各表に含まれる項目は以下の通り。
+            REQUIRED_COLUMNS = {
+                "dimensions": {"部品", "特徴", "ビュー", "共通軸", "寸法の種類", "原図値", "溶接前採用値", "出典"},
+                "views": {"ビュー", "視線方向", "共通軸", "対応する特徴"},
+                "parts": {"部品番号", "輪郭", "数量", "材質", "板厚または断面", "配置", "接合先", "購入素材形状"},
+            }
+    Returns:
+        dict[path:str, rows:int] 保存先と行数の dictをかえす
+        もし、途中でエラーがあったらstrで問題点を返す
+    """
+    REQUIRED_COLUMNS = {
+        "dimensions": {"部品", "特徴", "ビュー", "共通軸", "寸法の種類", "原図値", "溶接前採用値", "出典"},
+        "views": {"ビュー", "視線方向", "共通軸", "対応する特徴"},
+        "parts": {"部品番号", "輪郭", "数量", "材質", "板厚または断面", "配置", "接合先", "購入素材形状"},
+    }
+    if not run_id:
+        return "run_idを指定してください"
+    if not rows:
+        return "rowsに何も入っていません"
+    ## 列を調べる
+    for i, row in enumerate(rows, start=1):
+        missing = REQUIRED_COLUMNS[kind] - row.keys()
+        if missing:
+            return f"{i}行目に足りない列:{'、'.join(sorted(missing))}"
+    ## フォルダを作る
+    project_paths = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_paths:
+            return f"{run_id}を含むプロジェクトがありません。"
+    project_path = project_paths[0]
+    analysis_path = Path(f"{project_path}/analysis")
+    analysis_path.mkdir(exist_ok=True)
+
+    ## jsonを記録する
+    file_path = Path(f"{project_path}/analysis/{kind}.json")
+    with open(file_path, "w", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=False, indent=2)
+
+    ## workflow_state.jsonを更新する
+    workflow_state_path=Path(project_path/"workflow_state.json")
+    with open(workflow_state_path,"r", encoding="utf-8") as f:
+        state = json.load(f)
+    remaining = [k for k in ["dimensions", "views", "parts"] 
+                 if not Path(f"{project_path}/analysis/{k}.json").exists()]
+    if len(remaining)== 0:
+        state["next_action"] = "３表の作成終了"
+    else:
+        state["next_action"] = f"残りの表（{'、'.join(remaining)}）を submit_table で保存する。"
+    with open(workflow_state_path, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    
+    return {"analysis_path":file_path,"row_counts":len(rows)}
+
 
 if __name__=="__main__":
     mcp.run(transport="stdio")
