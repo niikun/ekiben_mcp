@@ -367,26 +367,26 @@ def search_section_from_prompts(run_id:str, word:str) -> dict | str:
 
 @mcp.tool()
 def add_question(run_id:str, question:str, decider:Literal["自社","客先","外注先"]) -> dict | str:
-    """作業中に発生した未解決の課題をworkflow_state.jsonの”unresolved"に
-    加えて、記録しておくためのツール」。
+    """作業中に疑問や確認したいことができたときに、未解決の課題として、
+    workflow_state.jsonの"unresolved"に、記録しておくためのツール。
     Args: 
         run_id: str  対象となるプロジェクトのrun_id
         question: str  作業中に発生した疑問
         decider:Literal["自社", "客先", "外注先"]  疑問を誰が判断するか
     Returns:
-        dict: 未解決の課題として記録したstrで返す。
+        dict: 未解決の課題として記録した項目をdictで返す。
         エラーがある場合は、それが分かるstrを返す。
     """
     if not run_id:
         return "run_idを指定して下さい。"
-    if not question:
+    if not question.strip():
         return "questionを入力してください。"
     project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
     if not project_path:
         return f"{run_id}を含むプロジェクトがありません。"
     workflow_state_path = list(project_path[0].glob("workflow_state.json"))
     if not workflow_state_path:
-        return f"{workflow_state_path}にworkflow_state.jsonがありません。"
+        return f"{project_path[0]}にworkflow_state.jsonがありません。"
     with open(workflow_state_path[0], "r", encoding="utf-8") as f:
         state = json.load(f)
     current_len = len(state["unresolved"])
@@ -399,4 +399,3 @@ def add_question(run_id:str, question:str, decider:Literal["自社","客先","�
 
 if __name__=="__main__":
     mcp.run(transport="stdio")
-
