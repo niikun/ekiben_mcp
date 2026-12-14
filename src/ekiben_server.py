@@ -76,7 +76,6 @@ def get_state(run_id: str| None = None, project_name:str | None=None) -> str:
     else:       
         return "run_idまたはproject_nameを指定してください。"
 
-
     # ② JSONを読んで、Pythonの辞書にする
     state = json.loads(state_file.read_text(encoding="utf-8"))
 
@@ -101,6 +100,7 @@ def get_state(run_id: str| None = None, project_name:str | None=None) -> str:
             lines.append(f"{u.get('id','?')}({u.get('status','?') })"
                         f"課題:{u.get('text','?')},"
                         f"決定者:{u.get('decider','?')}"
+                        f"回答:{u.get('answer', '?')}"
                                 )
     else:
         lines.append("なし")
@@ -348,14 +348,7 @@ def search_section_from_prompts(run_id:str, word:str) -> dict | str:
             is_found = True
     if not is_found:
         return {"is_found":is_found,"headings":headings}
-    run_id_path = list(RUNS_DIR.glob(f"*_{run_id}"))
-    if len(run_id_path) == 0:
-        return f"{run_id}に合致するプロジェクトがありません。"
-    workflow_state_file_path = run_id_path[0]/"workflow_state.json"
-    if not workflow_state_file_path.exists():
-        return f"{run_id}にworkflow_state.jsonがありません。"
-    with open(workflow_state_file_path, "r", encoding="utf-8") as f:
-        state = json.load(f)
+    state = open_workflow_state(run_id)
     for heading_result in heading_results:
         if not heading_result in state["references_read"]:
             state["references_read"].append(heading_result)
@@ -382,14 +375,7 @@ def add_question(run_id:str, question:str, decider:Literal["自社","客先","�
         return "run_idを指定して下さい。"
     if not question.strip():
         return "questionを入力してください。"
-    project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
-    if not project_path:
-        return f"{run_id}を含むプロジェクトがありません。"
-    workflow_state_path = list(project_path[0].glob("workflow_state.json"))
-    if not workflow_state_path:
-        return f"{project_path[0]}にworkflow_state.jsonがありません。"
-    with open(workflow_state_path[0], "r", encoding="utf-8") as f:
-        state = json.load(f)
+    state = open_workflow_state(run_id)
     current_len = len(state["unresolved"])
     new_id = f"Q{current_len + 1:02d}"
     new_item = {"id":new_id,"text":question, "decider":decider,"status":"open"}   
@@ -445,9 +431,7 @@ def submit_table(
         json.dump(rows, f, ensure_ascii=False, indent=2)
 
     ## workflow_state.jsonを更新する
-    workflow_state_path=Path(project_path/"workflow_state.json")
-    with open(workflow_state_path,"r", encoding="utf-8") as f:
-        state = json.load(f)
+    state = open_workflow_state(run_id)
     remaining = [k for k in ["dimensions", "views", "parts"] 
                  if not Path(f"{project_path}/analysis/{k}.json").exists()]
     if len(remaining)== 0:
@@ -458,6 +442,89 @@ def submit_table(
         json.dump(state, f, ensure_ascii=False, indent=2)
     
     return {"analysis_path":file_path,"row_counts":len(rows)}
+
+@mcp.tool()
+def record_answer(run_id:str, question_id:str, answer:str, user_quote:str) -> dict[str,str] | str:
+    """
+    workflow_state.jsonにたまった質問に対して、人間が答えた結果を記録するツール。
+    Args:
+        run_id: str  プロジェクトのrun_id
+        question_id: str  workflow_state.jsonの"unresolved"に入っているquestionのid 例：Q01など
+        answer:str  会話の中で決まった質問にたいする答え(例：「立板の幅は220」など)
+        user_quote: str ユーザーが言った言葉そのまま。
+    Returns:
+        dict:
+            question_id: str  解決したquestionのid
+            answer:str  会話の中で決まった答え
+    """
+    if not question_id:
+        return "question_idを指定してください"
+    if not answer.strip():
+        return "answerを入力してください"
+    if not user_quote.strip():
+        return "user_quoteを入力してください"
+    state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return f"{run_id}のworkflow_state.jsonを開くことできませんできた:{state}"
+    for question in state["unresolved"]:
+        if question["id"] == question_id:
+            if question["status"] == "answered":
+                return f"{run_id}の{question["id"]}は回答済みです。"
+            question["answer"] = answer
+            question["user_quote"] = user_quote
+            question["status"] = "answered"
+            project_paths = list(RUNS_DIR.glob(f"*_{run_id}"))
+            result = write_workflow_state(run_id, state)
+            if isinstance(result, str):
+                return f"{run_id}のworkflow_state.jsonを保存できませんできた:{result}"
+            return {"question_id":question_id, "answer":question["answer"]}
+            
+    return f"{question_id}がworkflos_state.jsonの'unresolved'のなかにありません。"
+
+def open_workflow_state(run_id: str) ->dict[str, str] | str :
+    """
+    タスクの状態を確認するときやタスクの状況を更新するとき、
+    プロジェクトの状況を記録しているworkflow_state.jsonを開く必要がある。
+    その際に使うツール。
+    Args:
+        run_id:str  プロジェクトのrun_id
+    Returns:
+        dict[str,str]  workflow_state.jsonの中身をdictで返す
+        エラーがあった場合は、strで内容を戻す。
+    """
+    if not run_id:
+        return "run_idを指定してください。"    
+    project_paths = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_paths:
+        return f"{run_id}が含まれるプロジェクトがありません。"
+    workflow_state_path = Path(f"{project_paths[0]}/workflow_state.json")
+    if not workflow_state_path.exists():
+        return f"{project_paths[0]}にworkflow_state.jsonがありません。"
+    with open(workflow_state_path, "r", encoding="utf-8") as f:
+        state = json.load(f)
+    return state
+
+def write_workflow_state(run_id:str, state: dict) -> None | str:
+    """
+    タスクが進んだとき、workflow_state.jsonに状況を保存する。
+    その際に使うツール。
+    Args:
+        run_id:str  プロジェクトのrun_id
+        state: dict[str, str]  プロジェクトの状況を更新したdict
+    Returns:
+        成功したらなにも返さないが、エラーがあった場合は、strで内容を戻す。
+    """
+    if not run_id:
+        return "run_idを指定してください。"    
+    project_paths = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_paths:
+        return f"{run_id}が含まれるプロジェクトがありません。"
+    workflow_state_path = Path(f"{project_paths[0]}/workflow_state.json")
+    if not workflow_state_path.exists():
+        return f"{project_paths[0]}にworkflow_state.jsonがありません。"
+    with open(workflow_state_path, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    
 
 
 if __name__=="__main__":
