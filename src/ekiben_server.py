@@ -366,17 +366,21 @@ def search_section_from_prompts(run_id:str, word:str) -> dict | str:
     return {"is_found":is_found,"sections":results}
 
 @mcp.tool()
-def add_question(run_id:str, question:str) -> str:
+def add_question(run_id:str, question:str, decider:Literal["自社","客先","外注先"]) -> dict | str:
     """作業中に発生した未解決の課題をworkflow_state.jsonの”unresolved"に
     加えて、記録しておくためのツール」。
     Args: 
         run_id: str  対象となるプロジェクトのrun_id
         question: str  作業中に発生した疑問
+        decider:Literal["自社", "客先", "外注先"]  疑問を誰が判断するか
     Returns:
-        is_recorded: str  記録したかをstrで返す。
+        dict: 未解決の課題として記録したstrで返す。
+        エラーがある場合は、それが分かるstrを返す。
     """
     if not run_id:
         return "run_idを指定して下さい。"
+    if not question:
+        return "questionを入力してください。"
     project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
     if not project_path:
         return f"{run_id}を含むプロジェクトがありません。"
@@ -385,10 +389,13 @@ def add_question(run_id:str, question:str) -> str:
         return f"{workflow_state_path}にworkflow_state.jsonがありません。"
     with open(workflow_state_path[0], "r", encoding="utf-8") as f:
         state = json.load(f)
-    unresolved = state.get("unresolved",[])
-    unresolved.append(question)
-    return unresolved
-
+    current_len = len(state["unresolved"])
+    new_id = f"Q{current_len + 1:02d}"
+    new_item = {"id":new_id,"text":question, "decider":decider,"status":"open"}   
+    state["unresolved"].append(new_item)
+    with open(workflow_state_path[0], "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    return new_item
 
 if __name__=="__main__":
     mcp.run(transport="stdio")

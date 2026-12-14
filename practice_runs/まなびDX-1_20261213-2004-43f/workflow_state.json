@@ -6,7 +6,20 @@
   "input_sha256": "6ff00891314d6fdbf1340eed13269a9e1b40d046ff7ec182922e9c2e6ab8e751",
   "model_revision": null,
   "approval": null,
-  "unresolved": [],
+  "unresolved": [
+    {
+      "id": "Q01",
+      "text": "立板の幅が230か220か分からない。どちらで作るか。",
+      "decider": "客先",
+      "status": "open"
+    },
+    {
+      "id": "Q02",
+      "text": "丸穴の直径を確認したい（図面の線からの読み取りでは約105.7mm）。",
+      "decider": "自社",
+      "status": "open"
+    }
+  ],
   "references_read": [
     "全体の注意事項（①②③④⑤⑥共通）",
     "全体の進行フロー（①②③④⑤⑥共通）",
