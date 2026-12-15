@@ -15,6 +15,7 @@ INSPECT_SCRIPT = Path(__file__).parent / "freecad_inspect.py"
 OUT_DIR = Path(__file__).parent.parent / "out"
 RUNS_DIR =  Path(__file__).parent.parent/ "practice_runs"
 CASES_DIR =Path(__file__).parent.parent / "practice_cases"
+NEXT_SUBSTAGE = {"①": "②", "②":"③","③":"④","④":"⑤","⑤":"⑥","⑥":"end"}
     
 mcp = MCPServer("ekiben")
 
@@ -349,14 +350,17 @@ def search_section_from_prompts(run_id:str, word:str) -> dict | str:
     if not is_found:
         return {"is_found":is_found,"headings":headings}
     state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return f"{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
     for heading_result in heading_results:
         if not heading_result in state["references_read"]:
             state["references_read"].append(heading_result)
     for ref in state["references_read"]:
         if ref.startswith(state["substage"]):
             state["next_action"]= "view_pdf_pageを使って、全ページの確認、3表を作る。"
-    with open(workflow_state_file_path, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+    result = write_workflow_state(run_id, state)
+    if isinstance(result, str):
+        return "workflow_state.jsonを保存できませんでした。"
     return {"is_found":is_found,"sections":results}
 
 @mcp.tool()
@@ -376,12 +380,15 @@ def add_question(run_id:str, question:str, decider:Literal["自社","客先","�
     if not question.strip():
         return "questionを入力してください。"
     state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return "{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
     current_len = len(state["unresolved"])
     new_id = f"Q{current_len + 1:02d}"
     new_item = {"id":new_id,"text":question, "decider":decider,"status":"open"}   
     state["unresolved"].append(new_item)
-    with open(workflow_state_path[0], "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+    result = write_workflow_state(run_id, state)
+    if isinstance(result, str):
+        return "workflow_state.jsonを保存できませんでした。"
     return new_item
 
 @mcp.tool()
@@ -432,14 +439,17 @@ def submit_table(
 
     ## workflow_state.jsonを更新する
     state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return "{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
     remaining = [k for k in ["dimensions", "views", "parts"] 
                  if not Path(f"{project_path}/analysis/{k}.json").exists()]
     if len(remaining)== 0:
         state["next_action"] = "３表の作成終了"
     else:
         state["next_action"] = f"残りの表（{'、'.join(remaining)}）を submit_table で保存する。"
-    with open(workflow_state_path, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+    result = write_workflow_state(run_id, state)
+    if isinstance(result, str):
+        return f"workflow_state.jsonを保存することができませんでした。:{result}"
     
     return {"analysis_path":file_path,"row_counts":len(rows)}
 
@@ -480,6 +490,55 @@ def record_answer(run_id:str, question_id:str, answer:str, user_quote:str) -> di
             return {"question_id":question_id, "answer":question["answer"]}
             
     return f"{question_id}がworkflos_state.jsonの'unresolved'のなかにありません。"
+
+@mcp.tool()
+def advance(run_id: str) -> dict | str:
+    """現在のsubstageを進めたいときに、進めてよいか確認するために使うツール
+    workflow_state.jsonを確認して、進めてよいかの条件を確認して、問題なければ進めます。
+    Args:
+        run_id :str  どのプロジェクトに関することが指定する。
+    Returns:
+        dict:
+            missing: str  まだ足りていないことをstrで返します。
+            next_action:str  次のアクションをstrで返します。
+        もし、エラーがあったら、エラー内容をstrで返します。
+    """
+    missing = []
+    state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return f"{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
+    if not state["substage"].strip():
+        return "workflow_state.jsonにsubstageがありません。"
+    read = any(ref.startswith(state["substage"]) for ref in state["references_read"])
+    if not read:
+        missing.append(f"search_section_from_promptsを使って{state['substage']}に関連する情報をprompt.mdから読み取る")
+    if state["substage"] == "③":
+        project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
+        if not project_path:
+            return f"{run_id}に合致するプロジェクトがありません。"
+        for analysis in ["dimensions", "views", "parts"]:
+            file_path = Path(f"{project_path[0]}/analysis/{analysis}.json")
+            if not file_path.exists():
+                missing.append(f"{analysis}を作成する。")
+    elif state["substage"] == "④":
+        missing.append("まだできていません")
+    elif state["substage"] == "⑤":
+        missing.append("まだできていません")
+    elif state["substage"] == "⑥":
+        missing.append("まだできていません")
+    else:
+        pass
+    if not missing:
+        state["substage"] = NEXT_SUBSTAGE[state["substage"]] 
+        state["next_action"]= "④：初版を作る（道具は未作成）"
+        result = write_workflow_state(run_id, state)
+        if isinstance(result, str):
+            return f"{state['substage']}が終了しましたが、workflow_state.jsonに保存できませんでした:{result}"
+        return {"missing":"なし", "next_action":state["next_action"]}
+    else:
+        next_action = f"次の{len(missing)}点を済ませてから、advanceを呼ぶ:" + " / ".join(missing)
+        return {"missing":missing, "next_action":next_action}
+
 
 def open_workflow_state(run_id: str) ->dict[str, str] | str :
     """

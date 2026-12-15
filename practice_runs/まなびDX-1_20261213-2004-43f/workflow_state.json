@@ -2,7 +2,7 @@
   "run_id": "20261213-2004-43f",
   "drawing_id": "まなびDX-1",
   "stage": "INPUT_REVIEW",
-  "substage": "③",
+  "substage": "④",
   "input_sha256": "6ff00891314d6fdbf1340eed13269a9e1b40d046ff7ec182922e9c2e6ab8e751",
   "model_revision": null,
   "approval": null,
@@ -53,5 +53,5 @@
     "発注先材料表を優先する鋼材選定・重量計算ルール（③④⑤⑥）",
     "③ 原図・材料表の解析、初版の採用案と識別番号の設定（事前回答不要）"
   ],
-  "next_action": "３表の作成終了"
+  "next_action": "④：初版を作る（道具は未作成）"
 }
