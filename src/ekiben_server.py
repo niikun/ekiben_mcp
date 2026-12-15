@@ -187,7 +187,7 @@ def extract_page(run_id:str, page: int) ->dict | str:
     run_id_path = list(RUNS_DIR.glob(f"*_{run_id}"))
     if len(run_id_path) == 0:
         return f"{run_id}を含むプロジェクトがありません。run_idを確認してください。"
-    pdf = list(run_id_path[0].glob(f"input/*.pdf"))
+    pdf = list(run_id_path[0].glob("input/*.pdf"))
     if not pdf:
         return f"{run_id_path[0]}/inputに、pdfが見つかりません。図面を確認してください。"
     with pymupdf.open(pdf[0]) as doc:
@@ -483,7 +483,6 @@ def record_answer(run_id:str, question_id:str, answer:str, user_quote:str) -> di
             question["answer"] = answer
             question["user_quote"] = user_quote
             question["status"] = "answered"
-            project_paths = list(RUNS_DIR.glob(f"*_{run_id}"))
             result = write_workflow_state(run_id, state)
             if isinstance(result, str):
                 return f"{run_id}のworkflow_state.jsonを保存できませんできた:{result}"
@@ -539,8 +538,74 @@ def advance(run_id: str) -> dict | str:
         next_action = f"次の{len(missing)}点を済ませてから、advanceを呼ぶ:" + " / ".join(missing)
         return {"missing":missing, "next_action":next_action}
 
+   
+@mcp.tool()
+def write_case_script(run_id:str, name:str, code:str) -> dict | str :
+    """FreeCADで使うpythonコードを作成した時、保存するためのツール。
+    Args:
+        run_id: str  プロジェクトのrun_id
+        name: str  作成したプログラムの名前
+        code: str  作成したプログラムのコード
+    Returns:
+        dict:
+            path: str  保存先のpath
+            hash: コードの先頭8文字のsha256
+        エラーの場合は理由の文章を返す    
+    """
+    if not run_id:
+        return "run_idを入力してください。"
+    if not name.strip():
+        return "nameを入力してください。"
+    if not code.strip():
+        return "codeを入力してください。"
+    if not name.endswith(".py"):
+        return "pythonでcodeを作成してください。"
+    if len(name) <= 3:
+        return "名前が短すぎます。人間にも分かりやすい名前を付けてください。"
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    script_dir = project_dir[0] / "scripts"
+    path = script_dir / f"{name}"
+    if "/" in name or "\\" in name:
+        return f"{name}に/または\\が含まれています。nameはファイル名だけにしてください。"
+    if path.name != name:
+        return f"{name}はファイル名だけにしてください。"
+    if path.exists():
+        return f"{path}がすでにあります。{name}を変更してください。"
+    script_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()[:8]
+    script_dir.mkdir(exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(code)
+    return {"path":str(path), "hash":script_hash}
 
-def open_workflow_state(run_id: str) ->dict[str, str] | str :
+@mcp.tool()
+def run_free_cad(run_id:str, name:str) -> dict | str:
+    """
+    作成して、scripts/nameとして保存したpythonプログラムを実行するときに使うツール。
+    Args:
+        run_id: str  プロジェクトのrun_id
+        name: str  実行するコードの名前
+    Returns:
+        dict:
+        エラーが出たときは、理由をstrで戻す。
+    """
+    if not run_id.strip():
+        return "run_idを指定してください。"
+    if not name.strip():
+        return "実行するプログラムのnameを指定してください。"
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return f"{run_id}のworkflow_state.jsonを開くことができませんでした:{state}"
+    ## scripts_dirの指定
+    
+
+
+
+def open_workflow_state(run_id: str) ->dict | str :
     """
     タスクの状態を確認するときやタスクの状況を更新するとき、
     プロジェクトの状況を記録しているworkflow_state.jsonを開く必要がある。
@@ -583,46 +648,9 @@ def write_workflow_state(run_id:str, state: dict) -> None | str:
         return f"{project_paths[0]}にworkflow_state.jsonがありません。"
     with open(workflow_state_path, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
-    
-@mcp.tool()
-def write_case_script(run_id:str, name:str, code:str) -> dict | str :
-    """FreeCADで使うpythonコードを作成した時、保存するためのツール。
-    Args:
-        run_id: str  プロジェクトのrun_id
-        name: str  作成したプログラムの名前
-        code: str  作成したプログラムのコード
-    Returns:
-        dict:
-            path: str  保存先のpath
-            hash: コードの先頭8文字のsha256
-        エラーの場合は理由の文章を返す    
-    """
-    if not run_id:
-        return "run_idを入力してください。"
-    if not name:
-        return "nameを入力してください。"
-    if not code:
-        return "codeを入力してください。"
-    if not name.endswith(".py"):
-        return "pythonでcodeを作成してください。"
-    if len(name) <= 3:
-        return "名前が短すぎます。人間にも分かりやすい名前を付けてください。"
-    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
-    if not project_dir:
-        return f"{run_id}に合致するプロジェクトがありません。"
-    script_dir = project_dir[0] / "script"
-    script_dir.mkdir(exist_ok=True)
-    path = script_dir / f"{name}"
-    if "../" in name:
-        return f"{name}に../が含まれています。"
-    if path.name != name:
-        return f"{name}はファイル名だけにしてください。"
-    if path.exists():
-        return f"{path}がすでにあります。{name}を変更してください。"
-    script_hash = hashlib.sha256(code.encode("utf-8"))[:8]
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(code)
-    return {"path":path, "hash":script_hash}
+    return None
+
+ 
 
 
 if __name__=="__main__":
