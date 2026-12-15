@@ -584,6 +584,45 @@ def write_workflow_state(run_id:str, state: dict) -> None | str:
     with open(workflow_state_path, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
     
+@mcp.tool()
+def write_case_script(run_id:str, name:str, code:str) -> dict | str :
+    """FreeCADで使うpythonコードを作成した時、保存するためのツール。
+    Args:
+        run_id: str  プロジェクトのrun_id
+        name: str  作成したプログラムの名前
+        code: str  作成したプログラムのコード
+    Returns:
+        dict:
+            path: str  保存先のpath
+            hash: コードの先頭8文字のsha256
+        エラーの場合は理由の文章を返す    
+    """
+    if not run_id:
+        return "run_idを入力してください。"
+    if not name:
+        return "nameを入力してください。"
+    if not code:
+        return "codeを入力してください。"
+    if not name.endswith(".py"):
+        return "pythonでcodeを作成してください。"
+    if len(name) <= 3:
+        return "名前が短すぎます。人間にも分かりやすい名前を付けてください。"
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    script_dir = project_dir[0] / "script"
+    script_dir.mkdir(exist_ok=True)
+    path = script_dir / f"{name}"
+    if "../" in name:
+        return f"{name}に../が含まれています。"
+    if path.name != name:
+        return f"{name}はファイル名だけにしてください。"
+    if path.exists():
+        return f"{path}がすでにあります。{name}を変更してください。"
+    script_hash = hashlib.sha256(code.encode("utf-8"))[:8]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(code)
+    return {"path":path, "hash":script_hash}
 
 
 if __name__=="__main__":
