@@ -580,7 +580,7 @@ def write_case_script(run_id:str, name:str, code:str) -> dict | str :
     return {"path":str(path), "hash":script_hash}
 
 @mcp.tool()
-def run_free_cad(run_id:str, name:str) -> dict | str:
+def run_freecad(run_id:str, name:str) -> dict | str:
     """
     作成して、scripts/nameとして保存したpythonプログラムを実行するときに使うツール。
     Args:
@@ -588,6 +588,9 @@ def run_free_cad(run_id:str, name:str) -> dict | str:
         name: str  実行するコードの名前
     Returns:
         dict:
+            name :str  プログラムの名前
+            sha256: str  codeのsha256の最初の８文字
+            ok: bool  プログラムを実行できたかどうか。
         エラーが出たときは、理由をstrで戻す。
     """
     if not run_id.strip():
@@ -600,9 +603,22 @@ def run_free_cad(run_id:str, name:str) -> dict | str:
     state = open_workflow_state(run_id)
     if isinstance(state, str):
         return f"{run_id}のworkflow_state.jsonを開くことができませんでした:{state}"
-    ## scripts_dirの指定
-    
-
+    if "/" in name or "\\" in name:
+        return f"{name}に/または\\が含まれています。nameはファイル名だけにしてください。"
+    script_path = project_dir[0]/f"scripts/{name}"
+    if script_path.name != name:
+            return f"{name}はファイル名だけにしてください。"
+    if not script_path.exists():
+        return f"{script_path}にfileがありません。{name}を確認してください。"
+    # subprocess.run(["python", f"{script_path}"])
+    state["script_runs"] = state.get("script_runs", [])
+    script_hash = hashlib.sha256(script_path.read_bytes()).hexdigest()[:8]
+    record = {"name":name, "sha256":script_hash}
+    state["script_runs"].append(record)
+    result = write_workflow_state(run_id, state)
+    if isinstance(result, str):
+        return f"workflow_state.jsonに保存できませんでした。:{result}"
+    return record
 
 
 def open_workflow_state(run_id: str) ->dict | str :
