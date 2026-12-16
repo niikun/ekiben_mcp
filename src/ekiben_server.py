@@ -603,17 +603,35 @@ def run_freecad(run_id:str, name:str) -> dict | str:
     state = open_workflow_state(run_id)
     if isinstance(state, str):
         return f"{run_id}のworkflow_state.jsonを開くことができませんでした:{state}"
-    if "/" in name or "\\" in name:
+    if "/" in name or "\\" in name or ".." in name:
         return f"{name}に/または\\が含まれています。nameはファイル名だけにしてください。"
     script_path = project_dir[0]/f"scripts/{name}"
     if script_path.name != name:
             return f"{name}はファイル名だけにしてください。"
     if not script_path.exists():
         return f"{script_path}にfileがありません。{name}を確認してください。"
-    # subprocess.run(["python", f"{script_path}"])
+    script_win = subprocess.run(
+        ["wslpath", "-w", str(script_path)], capture_output=True, text=True
+    ).stdout.strip()
+    if not script_win:
+        return f"スクリプトのパスをWindows形式に変換できませんでした：{INSPECT_SCRIPT}"
+    env = {**os.environ, "SCRIPT_PATH": str(script_path), "WSLENV": "SCRIPT_PATH/p"}
+    timeout = 60    
+    # ③ FreeCADを起動して、終わるのを待つ（timeout秒で諦める）
+    try:
+        proc = subprocess.run(
+            [str(FREECADCMD), script_win], env=env, capture_output=True, text=True, timeout=timeout, encoding="cp932", errors="replace"
+        )
+    except subprocess.TimeoutExpired:
+        return f"FreeCADが{timeout}秒以内に終わりませんでした。ファイルが大きすぎるか、FreeCADが固まった可能性があります。"
+    if not proc.stderr:
+        ok = True
+    else:
+        ok = False
+        return f"FreeCADを動かすことができませんでした。エラー:{proc.stderr}"
     state["script_runs"] = state.get("script_runs", [])
     script_hash = hashlib.sha256(script_path.read_bytes()).hexdigest()[:8]
-    record = {"name":name, "sha256":script_hash}
+    record = {"name":name, "sha256":script_hash, "ok":ok}
     state["script_runs"].append(record)
     result = write_workflow_state(run_id, state)
     if isinstance(result, str):
