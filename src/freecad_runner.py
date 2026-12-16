@@ -1,23 +1,14 @@
 import os
-import subprocess
-from pathlib import Path
+import json
+import runpy
+import traceback
 
-FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
-def main() ->subprocess.Proc | str:
-    timeout = 60
+def main():
     script_path = os.environ["SCRIPT_PATH"]
-    script_win = subprocess.run(
-            ["wslpath", "-w", str(script_path)], capture_output=True, text=True
-        ).stdout.strip()
-    if not script_win:
-        return f"スクリプトのパスをWindows形式に変換できませんでした：{INSPECT_SCRIPT}"
+    result = {"ok":True}
     try:
-        proc = subprocess.run(
-                [str(FREECADCMD), script_win], env=env, capture_output=True, text=True, timeout=timeout, encoding="cp932", errors="replace"
-            )
-    except subprocess.TimeoutExpired:
-            return f"FreeCADが{timeout}秒以内に終わりませんでした。ファイルが大きすぎるか、FreeCADが固まった可能性があります。"
-    return proc
-
-if __name__ == "__main__":
-     main()    
+        proc = runpy.run_path(script_path, run_name="__main__")
+    except Exception:
+        result = {"ok":False, "error":traceback.format_exc()[-500:]}
+    print("RESULT " + json.dumps(result))
+main()

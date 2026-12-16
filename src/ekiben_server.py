@@ -583,6 +583,7 @@ def write_case_script(run_id:str, name:str, code:str) -> dict | str :
 def run_freecad(run_id:str, name:str) -> dict | str:
     """
     作成して、scripts/nameとして保存したpythonプログラムを実行するときに使うツール。
+    日本語path対応のため、freecad_runner.pyを通じてプログラムを実行する。
     Args:
         run_id: str  プロジェクトのrun_id
         name: str  実行するコードの名前
@@ -603,32 +604,46 @@ def run_freecad(run_id:str, name:str) -> dict | str:
     state = open_workflow_state(run_id)
     if isinstance(state, str):
         return f"{run_id}のworkflow_state.jsonを開くことができませんでした:{state}"
-    if "/" in name or "\\" in name or ".." in name:
+    if "/" in name or "\\" in name:
         return f"{name}に/または\\が含まれています。nameはファイル名だけにしてください。"
     script_path = project_dir[0]/f"scripts/{name}"
     if script_path.name != name:
             return f"{name}はファイル名だけにしてください。"
     if not script_path.exists():
         return f"{script_path}にfileがありません。{name}を確認してください。"
-    script_win = subprocess.run(
-        ["wslpath", "-w", str(script_path)], capture_output=True, text=True
-    ).stdout.strip()
-    if not script_win:
-        return f"スクリプトのパスをWindows形式に変換できませんでした：{INSPECT_SCRIPT}"
     env = {**os.environ, "SCRIPT_PATH": str(script_path), "WSLENV": "SCRIPT_PATH/p"}
-    timeout = 60    
-    # ③ FreeCADを起動して、終わるのを待つ（timeout秒で諦める）
+    runner_path = Path(__file__).parent / "freecad_runner.py"
+    if not runner_path.exists():
+        return f"{runner_path}にfreecad_runnerがありません。"
+    timeout = 60
+    runner_path_win = subprocess.run(
+            ["wslpath", "-w", str(runner_path)], capture_output=True, text=True
+    ).stdout.strip()
     try:
         proc = subprocess.run(
-            [str(FREECADCMD), script_win], env=env, capture_output=True, text=True, timeout=timeout, encoding="cp932", errors="replace"
-        )
+            [str(FREECADCMD), runner_path_win],
+            env=env,
+            cws=project_dir[0],
+            capture_output=True,
+            text=True,
+            timeout=timeout, 
+            encoding="cp932", 
+            errors="replace"
+        ).stdout.strip()
+    except TimeoutError:
+        return f"{timeout}内でプログラムが完了しませんでした。"
+    for line in proc.stdout.splitlines():
+        if line.startswith("RESULT "):
+            r = json.loads(line[5:])
+            ## if ok == True
+            return {"ok":r[ok],
+                    }
+            ok = False
+            return f"プログラムを実行できませんでした。エラー:{res.stderr}"
+        else:
+            ok = True
     except subprocess.TimeoutExpired:
         return f"FreeCADが{timeout}秒以内に終わりませんでした。ファイルが大きすぎるか、FreeCADが固まった可能性があります。"
-    if not proc.stderr:
-        ok = True
-    else:
-        ok = False
-        return f"FreeCADを動かすことができませんでした。エラー:{proc.stderr}"
     state["script_runs"] = state.get("script_runs", [])
     script_hash = hashlib.sha256(script_path.read_bytes()).hexdigest()[:8]
     record = {"name":name, "sha256":script_hash, "ok":ok}
