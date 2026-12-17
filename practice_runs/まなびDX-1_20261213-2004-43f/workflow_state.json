@@ -94,6 +94,34 @@
       "ok": true,
       "output": "saved: out/plate_250x150_v2.dxf\nentities: ['LWPOLYLINE']\nwidth: 250.0 height: 150.0",
       "on": "ezdxf"
+    },
+    {
+      "name": "text_sokoita_dxf.py",
+      "script_hash": "d62916a2",
+      "ok": true,
+      "output": "text: 底板 height: 20.0 style: JP",
+      "on": "ezdxf"
+    },
+    {
+      "name": "rect_dim_dxf.py",
+      "script_hash": "9301abb4",
+      "ok": true,
+      "output": "measurement: 250.0",
+      "on": "ezdxf"
+    },
+    {
+      "name": "rect_dim_dxf_v2.py",
+      "script_hash": "153547a6",
+      "ok": true,
+      "output": "measurement: 250.0\n表示文字: 250",
+      "on": "ezdxf"
+    },
+    {
+      "name": "plate_dim_dxf.py",
+      "script_hash": "36435396",
+      "ok": true,
+      "output": "saved out/plate_dim.dxf",
+      "on": "ezdxf"
     }
   ]
 }
