@@ -1,3 +1,4 @@
+import sys
 import json
 import os
 import subprocess
@@ -381,7 +382,7 @@ def add_question(run_id:str, question:str, decider:Literal["自社","客先","�
         return "questionを入力してください。"
     state = open_workflow_state(run_id)
     if isinstance(state, str):
-        return "{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
+        return f"{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
     current_len = len(state["unresolved"])
     new_id = f"Q{current_len + 1:02d}"
     new_item = {"id":new_id,"text":question, "decider":decider,"status":"open"}   
@@ -440,7 +441,7 @@ def submit_table(
     ## workflow_state.jsonを更新する
     state = open_workflow_state(run_id)
     if isinstance(state, str):
-        return "{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
+        return f"{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
     remaining = [k for k in ["dimensions", "views", "parts"] 
                  if not Path(f"{project_path}/analysis/{k}.json").exists()]
     if len(remaining)== 0:
@@ -541,7 +542,8 @@ def advance(run_id: str) -> dict | str:
    
 @mcp.tool()
 def write_case_script(run_id:str, name:str, code:str) -> dict | str :
-    """FreeCADで使うpythonコードを作成した時、保存するためのツール。
+    """FreeCADやezdxfを使って、pythonで作業を行う前に、保存するためのツール。
+    保存後、FreeCAD用コードはrun_freecad、ezdxf用のコードはrun_pythonで実行する。
     Args:
         run_id: str  プロジェクトのrun_id
         name: str  作成したプログラムの名前
@@ -582,7 +584,7 @@ def write_case_script(run_id:str, name:str, code:str) -> dict | str :
 @mcp.tool()
 def run_freecad(run_id:str, name:str) -> dict | str:
     """
-    作成して、scripts/nameとして保存したpythonプログラムを実行するときに使うツール。
+    FreeCADで、scripts/nameとして保存したpythonプログラムを実行するときに使うツール。
     プログラムは「write_case_script」で保存してから使う。結果はprintで出すと読めます。
     日本語path対応のため、freecad_runner.pyを通じてプログラムを実行する。
     Args:
@@ -595,6 +597,7 @@ def run_freecad(run_id:str, name:str) -> dict | str:
             ok: bool  プログラムを実行できたかどうか。
             output: str  プログラムを実行したときの出力
             error: str  errorが出たときだけ出力されます。エラーの内容です。
+            on: freecad  freecadを使った結果であることがわかるように明記(not ezdxf)
         エラーが出たときは、理由をstrで戻す。
     """
     if not run_id.strip():
@@ -647,14 +650,17 @@ def run_freecad(run_id:str, name:str) -> dict | str:
                 response =  {"name":name,
                         "script_hash":script_hash,
                         "ok":ok,
-                        "output":proc.stdout.strip()[-500:]}
+                        "output":proc.stdout.strip()[-500:],
+                        "on":"freecad" 
+                        }
             else:
                 ok = False
                 response = {"name":name,
                         "script_hash":script_hash,
                         "ok": ok,
                         "output":proc.stderr.strip()[-500:],
-                        "error":r["error"]
+                        "error":r["error"],
+                        "on":"freecad"
                         }
     state["script_runs"] = state.get("script_runs", [])
     state["script_runs"].append(response)
@@ -663,6 +669,81 @@ def run_freecad(run_id:str, name:str) -> dict | str:
         return f"workflow_state.jsonに保存できませんでした。:{result}"
     return response 
 
+@mcp.tool()
+def run_python(run_id:str, name:str) -> dict | str:
+    """
+    ezdxfを使ったpythonプログラムを実行するときに使うツール。codeは各プロジェクトの/scriptsから動かします。
+    プログラムはWSL側のpythonで動かします。FreeCADは使うことができません。
+    Args:
+        run_id: str  プロジェクトのrun_id
+        name: str  実行するコードの名前
+    Returns:
+        dict:
+            name :str  プログラムの名前
+            script_hash: str  codeのsha256の最初の８文字
+            ok: bool  プログラムを実行できたかどうか。
+            output: str  プログラムを実行したときの出力
+            error: str  errorが出たときだけ出力されます。エラーの内容です。
+            on: "ezdxf"  ezdxfを使った結果であることがわかるように明記(not freecad)
+        エラーが出たときは、理由をstrで戻す。
+    """
+    if not run_id.strip():
+        return "run_idを指定してください。"
+    if not name.strip():
+        return "実行するプログラムのnameを指定してください。"
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return f"{run_id}のworkflow_state.jsonを開くことができませんでした:{state}"
+    if "/" in name or "\\" in name:
+        return f"{name}に/または\\が含まれています。nameはファイル名だけにしてください。"
+    script_path = project_dir[0]/f"scripts/{name}"
+    if script_path.name != name:
+            return f"{name}はファイル名だけにしてください。"
+    if not script_path.exists():
+        return f"{script_path}にfileがありません。{name}を確認してください。"
+    timeout = 60
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script_path)],
+            cwd=project_dir[0],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            timeout=timeout, 
+            encoding="utf-8", 
+            errors="replace"
+        )
+    except subprocess.TimeoutExpired:
+        return f"{timeout}秒 内でプログラムが完了しませんでした。"
+    
+    script_hash = hashlib.sha256(script_path.read_bytes()).hexdigest()[:8]
+    if proc.returncode != 0:
+        ok = False
+        response = {"name":name,
+                    "script_hash":script_hash,
+                    "ok": ok,
+                    "output":proc.stdout.strip()[-500:],
+                    "error":proc.stderr.strip()[-500:],
+                    "on":"ezdxf"
+                }
+    else:
+        ok = True
+        response =  {"name":name,
+                    "script_hash":script_hash,
+                    "ok":ok,
+                    "output":proc.stdout.strip()[-500:],
+                    "on":"ezdxf"
+                    }
+               
+    state["script_runs"] = state.get("script_runs", [])
+    state["script_runs"].append(response)
+    result = write_workflow_state(run_id, state)
+    if isinstance(result, str):
+        return f"workflow_state.jsonに保存できませんでした。:{result}"
+    return response 
 
 def open_workflow_state(run_id: str) ->dict | str :
     """

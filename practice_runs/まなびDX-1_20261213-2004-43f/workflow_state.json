@@ -80,6 +80,20 @@
       "hash": "a3799e58",
       "ok": true,
       "output": "ezdxf not available: No module named 'ezdxf'\nRESULT {\"ok\": true}\nFreeCAD 1.1.4, Libs: 1.1.4R20260928 (Git shallow)\n(C) 2001-2026 FreeCAD contributors\nFreeCAD is free and open-source software licensed under the terms of LGPL2+ license."
+    },
+    {
+      "name": "plate_rect_dxf.py",
+      "script_hash": "56c6a6ba",
+      "ok": true,
+      "output": "saved: out/plate_250x150.dxf\nentities: ['LWPOLYLINE']\nwidth: 250.0 height: 150.0",
+      "on": "ezdxf"
+    },
+    {
+      "name": "plate_rect_dxf_v2.py",
+      "script_hash": "2b1be0b1",
+      "ok": true,
+      "output": "saved: out/plate_250x150_v2.dxf\nentities: ['LWPOLYLINE']\nwidth: 250.0 height: 150.0",
+      "on": "ezdxf"
     }
   ]
 }
