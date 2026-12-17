@@ -51,9 +51,10 @@
     "全体の進行フロー（①②③④⑤⑥共通）",
     "この案件に適用する5つの製作ルール（①②③④⑤⑥共通）",
     "発注先材料表を優先する鋼材選定・重量計算ルール（③④⑤⑥）",
-    "③ 原図・材料表の解析、初版の採用案と識別番号の設定（事前回答不要）"
+    "③ 原図・材料表の解析、初版の採用案と識別番号の設定（事前回答不要）",
+    "④ 採用案で初版を生成・検証し、ダウンロードできる形で渡す"
   ],
-  "next_action": "④：初版を作る（道具は未作成）",
+  "next_action": "view_pdf_pageを使って、全ページの確認、3表を作る。",
   "script_runs": [
     {
       "name": "plate_volume.py",
@@ -73,6 +74,12 @@
       "hash": "b7c91221",
       "ok": true,
       "output": "volume_mm3 = 450000.0\nRESULT {\"ok\": true}\nFreeCAD 1.1.4, Libs: 1.1.4R20260928 (Git shallow)\n(C) 2001-2026 FreeCAD contributors\nFreeCAD is free and open-source software licensed under the terms of LGPL2+ license."
+    },
+    {
+      "name": "probe_ezdxf.py",
+      "hash": "a3799e58",
+      "ok": true,
+      "output": "ezdxf not available: No module named 'ezdxf'\nRESULT {\"ok\": true}\nFreeCAD 1.1.4, Libs: 1.1.4R20260928 (Git shallow)\n(C) 2001-2026 FreeCAD contributors\nFreeCAD is free and open-source software licensed under the terms of LGPL2+ license."
     }
   ]
 }

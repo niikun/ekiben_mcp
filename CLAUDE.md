@@ -120,9 +120,13 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 
 **2026-12-16 M4 開始：`write_case_script(run_id, name, code)`（途中）**：Claude が書いた FreeCAD のスクリプトを `実行フォルダ/scripts/` にだけ保存する道具（保存と実行を分け、実行前に人も読めるようにする。実行は次の `run_freecad`）。同じ名前は上書きせず断る。本人が書き、名前のチェックを直した。学んだこと：「悪い形を並べて断る」（`"../" in name`）では絶対パス `/tmp/x.py` が通り、実際に外へ書かれた（コピーでの試験で確認、試験で作ったファイルは削除済）→「良いものだけ通す」（`Path(name).name != name`）。`Path` は後ろに絶対パスを付けると前を捨てる。`hashlib.sha256(...)` は `.hexdigest()` で文字にしてから `[:8]`。残り：ハッシュの行（`.hexdigest()` が抜けて保存が例外）、フォルダ名 `script` を `scripts` に、`code` の空白だけを断る、`\` を含む名前、`mkdir` を名前の確認より後に。次：直して再確認 → Claude Code で観察（保存、`../` の名前で断られたあとの動き）→ `run_freecad`。理解チェック未回答（保存だけでも名前の確認が大事なのは、なぜ？）。
 
-**2026-12-17 `run_freecad(run_id, name)` 完成**：本人が作成。`write_case_script` も完成（上の「残り」は直した）。サーバー（外側）が `freecadcmd` で `src/freecad_runner.py`（内側）を起動し、実行係が `SCRIPT_PATH` のスクリプトを `runpy.run_path` で実行して `RESULT `＋JSON の1行を返す。`cwd` は実行フォルダ、timeout 60秒、成功も失敗も `script_runs` に記録（`RESULT` 行がないときは記録せず文章を返す）。コピーで成功・`raise`・文法エラー・警告・相対パス・時間切れ（例外を擬似的に発生）を確認。学んだこと：FreeCAD は例外でも終了コード0、`stderr` の有無では警告と失敗を区別できない→結果の行で判定する、外側と内側のどちらで動くコードか、FreeCAD 内では `__name__` が `"__main__"` でない、引用符を付けると変数でなく文字になる、VS Code は保存しないと反映されない。任意：説明文に「`write_case_script` の後に使う」「結果は `print` で出す」。理解チェック未回答（`RESULT` 行がないのはどんなとき？／失敗したスクリプトを直すとき上書きできないと何がうれしい？）。次：エラーになるスクリプトでの観察（Claude が読んで別の名前で直すか）→④の初版を作る道具の設計を本人と決める。
+**2026-12-17 `run_freecad(run_id, name)` 完成**：本人が作成。`write_case_script` も完成（上の「残り」は直した）。サーバー（外側）が `freecadcmd` で `src/freecad_runner.py`（内側）を起動し、実行係が `SCRIPT_PATH` のスクリプトを `runpy.run_path` で実行して `RESULT `＋JSON の1行を返す。`cwd` は実行フォルダ、timeout 60秒、成功も失敗も `script_runs` に記録（`RESULT` 行がないときは記録せず文章を返す）。コピーで成功・`raise`・文法エラー・警告・相対パス・時間切れ（例外を擬似的に発生）を確認。学んだこと：FreeCAD は例外でも終了コード0、`stderr` の有無では警告と失敗を区別できない→結果の行で判定する、外側と内側のどちらで動くコードか、FreeCAD 内では `__name__` が `"__main__"` でない、引用符を付けると変数でなく文字になる、VS Code は保存しないと反映されない。任意：説明文に「`write_case_script` の後に使う」「結果は `print` で出す」。理解チェック未回答（`RESULT` 行がないのはどんなとき？／失敗したスクリプトを直すとき上書きできないと何がうれしい？）。次：④の初版を作る道具の設計を本人と決める。
 
 **2026-12-17 観察（`write_case_script`→`run_freecad`）**：実行 `20261213-2004-43f` で `scripts/plate_volume.py`（250×150×12 の板）を保存して実行し、`ok: true`、`volume_mm3 = 450000.0`（手計算と一致）。任意の仕上げ：説明文の戻り値を実際に合わせる（`output` がない、`sha256` は実際は `script_hash`。観察時の記録は `hash`）、`output` から `RESULT` の行と起動メッセージを除く。エラーの観察済：存在しない `Part.makePlate` を実行→`ok: false` と traceback（4行目、AttributeError）→Claudeが読んで `makeBox` に直し、別名 `plate_error_test_v2.py` で保存して成功。
+
+**2026-12-17 観察（エラーから直す）**：同じ実行で、存在しない `Part.makePlate` を呼ぶ `plate_error_test.py` が `ok: false`（`AttributeError`）→ Claude が `makeBox` に直し、`plate_error_test_v2.py` として保存して実行、`ok: true`・450000.0。失敗と成功の両方が `script_runs` に残った（直す前のコードも残る）。
+
+**2026-12-17 観察（④、P01 の DXF）**：④の本文・3表・原図を読み、P01 の寸法は仮の値つきで決められると判断。FreeCAD 内で `import ezdxf` を試すと「ない」と返ったので、DXF は作らずに止めて報告した。足りないもの：DXF を書く手段（`ezdxf` など）、保存した DXF を読み直して検査する道具、画像にして目で確認する道具。次：④の道具の作り方を本人と決める。
 
 ## 用語集（出てきたら足していく）
 
