@@ -54,5 +54,25 @@
     "③ 原図・材料表の解析、初版の採用案と識別番号の設定（事前回答不要）"
   ],
   "next_action": "④：初版を作る（道具は未作成）",
-  "script_runs": []
+  "script_runs": [
+    {
+      "name": "plate_volume.py",
+      "hash": "25e79226",
+      "ok": true,
+      "output": "volume_mm3 = 450000.0\nRESULT {\"ok\": true}\nFreeCAD 1.1.4, Libs: 1.1.4R20260928 (Git shallow)\n(C) 2001-2026 FreeCAD contributors\nFreeCAD is free and open-source software licensed under the terms of LGPL2+ license."
+    },
+    {
+      "name": "plate_error_test.py",
+      "hash": "ea9dd2f4",
+      "ok": false,
+      "output": "",
+      "error": "=\"__main__\")\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 291, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"\\\\wsl.localhost\\Ubuntu\\home\\kawata\\project\\ekiben_mcp\\practice_runs\\まなびDX-1_20261213-2004-43f\\scripts\\plate_error_test.py\", line 4, in <module>\n    plate = Part.makePlate(250, 150, 12)\n            ^^^^^^^^^^^^^^\nAttributeError: module 'Part' has no attribute 'makePlate'\n"
+    },
+    {
+      "name": "plate_error_test_v2.py",
+      "hash": "b7c91221",
+      "ok": true,
+      "output": "volume_mm3 = 450000.0\nRESULT {\"ok\": true}\nFreeCAD 1.1.4, Libs: 1.1.4R20260928 (Git shallow)\n(C) 2001-2026 FreeCAD contributors\nFreeCAD is free and open-source software licensed under the terms of LGPL2+ license."
+    }
+  ]
 }

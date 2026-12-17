@@ -583,6 +583,7 @@ def write_case_script(run_id:str, name:str, code:str) -> dict | str :
 def run_freecad(run_id:str, name:str) -> dict | str:
     """
     作成して、scripts/nameとして保存したpythonプログラムを実行するときに使うツール。
+    プログラムは「write_case_script」で保存してから使う。結果はprintで出すと読めます。
     日本語path対応のため、freecad_runner.pyを通じてプログラムを実行する。
     Args:
         run_id: str  プロジェクトのrun_id
@@ -590,8 +591,10 @@ def run_freecad(run_id:str, name:str) -> dict | str:
     Returns:
         dict:
             name :str  プログラムの名前
-            sha256: str  codeのsha256の最初の８文字
+            script_hash: str  codeのsha256の最初の８文字
             ok: bool  プログラムを実行できたかどうか。
+            output: str  プログラムを実行したときの出力
+            error: str  errorが出たときだけ出力されます。エラーの内容です。
         エラーが出たときは、理由をstrで戻す。
     """
     if not run_id.strip():
@@ -623,35 +626,42 @@ def run_freecad(run_id:str, name:str) -> dict | str:
         proc = subprocess.run(
             [str(FREECADCMD), runner_path_win],
             env=env,
-            cws=project_dir[0],
+            cwd=project_dir[0],
             capture_output=True,
             text=True,
             timeout=timeout, 
             encoding="cp932", 
             errors="replace"
-        ).stdout.strip()
-    except TimeoutError:
-        return f"{timeout}内でプログラムが完了しませんでした。"
+        )
+    except subprocess.TimeoutExpired:
+        return f"{timeout}秒 内でプログラムが完了しませんでした。"
+    
+    script_hash = hashlib.sha256(script_path.read_bytes()).hexdigest()[:8]
+    if not "RESULT " in proc.stdout:
+        return "freecad_runnerが正しく処理できませんでした。"
     for line in proc.stdout.splitlines():
         if line.startswith("RESULT "):
-            r = json.loads(line[5:])
-            ## if ok == True
-            return {"ok":r[ok],
-                    }
-            ok = False
-            return f"プログラムを実行できませんでした。エラー:{res.stderr}"
-        else:
-            ok = True
-    except subprocess.TimeoutExpired:
-        return f"FreeCADが{timeout}秒以内に終わりませんでした。ファイルが大きすぎるか、FreeCADが固まった可能性があります。"
+            r = json.loads(line[len("RESULT "):])
+            if r["ok"] == True:
+                ok = True
+                response =  {"name":name,
+                        "script_hash":script_hash,
+                        "ok":ok,
+                        "output":proc.stdout.strip()[-500:]}
+            else:
+                ok = False
+                response = {"name":name,
+                        "script_hash":script_hash,
+                        "ok": ok,
+                        "output":proc.stderr.strip()[-500:],
+                        "error":r["error"]
+                        }
     state["script_runs"] = state.get("script_runs", [])
-    script_hash = hashlib.sha256(script_path.read_bytes()).hexdigest()[:8]
-    record = {"name":name, "sha256":script_hash, "ok":ok}
-    state["script_runs"].append(record)
+    state["script_runs"].append(response)
     result = write_workflow_state(run_id, state)
     if isinstance(result, str):
         return f"workflow_state.jsonに保存できませんでした。:{result}"
-    return record
+    return response 
 
 
 def open_workflow_state(run_id: str) ->dict | str :

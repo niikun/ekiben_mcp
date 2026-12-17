@@ -11,4 +11,6 @@ def main():
     except Exception:
         result = {"ok":False, "error":traceback.format_exc()[-500:]}
     print("RESULT " + json.dumps(result))
+
 main()
+
