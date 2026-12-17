@@ -21,7 +21,13 @@ OUT_DIR = Path(__file__).parent.parent / "out"
 RUNS_DIR =  Path(__file__).parent.parent/ "practice_runs"
 CASES_DIR =Path(__file__).parent.parent / "practice_cases"
 NEXT_SUBSTAGE = {"①": "②", "②":"③","③":"④","④":"⑤","⑤":"⑥","⑥":"end"}
-    
+NEXT_ACTION = {
+    "③":"view_pdf_pageを使って、全ページの確認、3表を作る。",
+    "④":"3表(analysis/)と原図をもとに部品図DXFを作る。write_case_scriptで書き、run_pythonで実行し、view_dxfで寸法と文字を確認する。仮の値は図面の注記に書く。PDF・部品リストCSVなどを作る道具は未作成。",
+    "⑤":"未設定",
+    "⑥":"未設定"
+}
+
 mcp = MCPServer("ekiben")
 
 @mcp.tool()
@@ -407,11 +413,12 @@ def search_section_from_prompts(run_id:str, word:str) -> dict | str:
             state["references_read"].append(heading_result)
     for ref in state["references_read"]:
         if ref.startswith(state["substage"]):
-            state["next_action"]= "view_pdf_pageを使って、全ページの確認、3表を作る。"
+            state["next_action"]= NEXT_ACTION[state["substage"]]
     result = write_workflow_state(run_id, state)
     if isinstance(result, str):
         return "workflow_state.jsonを保存できませんでした。"
     return {"is_found":is_found,"sections":results}
+
 
 @mcp.tool()
 def add_question(run_id:str, question:str, decider:Literal["自社","客先","外注先"]) -> dict | str:
@@ -569,17 +576,11 @@ def advance(run_id: str) -> dict | str:
             file_path = Path(f"{project_path[0]}/analysis/{analysis}.json")
             if not file_path.exists():
                 missing.append(f"{analysis}を作成する。")
-    elif state["substage"] == "④":
-        missing.append("まだできていません")
-    elif state["substage"] == "⑤":
-        missing.append("まだできていません")
-    elif state["substage"] == "⑥":
-        missing.append("まだできていません")
     else:
-        pass
+        missing.append(NEXT_ACTION[state["substage"]])
     if not missing:
         state["substage"] = NEXT_SUBSTAGE[state["substage"]] 
-        state["next_action"]= "④：初版を作る（道具は未作成）"
+        state["next_action"]= NEXT_ACTION[state["substage"]]
         result = write_workflow_state(run_id, state)
         if isinstance(result, str):
             return f"{state['substage']}が終了しましたが、workflow_state.jsonに保存できませんでした:{result}"

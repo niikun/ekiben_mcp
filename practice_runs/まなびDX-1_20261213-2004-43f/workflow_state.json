@@ -122,6 +122,20 @@
       "ok": true,
       "output": "saved out/plate_dim.dxf",
       "on": "ezdxf"
+    },
+    {
+      "name": "plate_dim_dxf_v2.py",
+      "script_hash": "8654549a",
+      "ok": true,
+      "output": "saved out/plate_dim_v2.dxf measurement: 250.0",
+      "on": "ezdxf"
+    },
+    {
+      "name": "p01_rev01_dxf.py",
+      "script_hash": "54fcba39",
+      "ok": true,
+      "output": "outlines: 6 (expect 6)\ndims: [150.0, 110.0, 20.0, 250.0, 200.0, 25.0, 20.0, 14.0, 17.0]",
+      "on": "ezdxf"
     }
   ]
 }
