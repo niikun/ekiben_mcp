@@ -6,5 +6,6 @@ dependencies = [
     "ezdxf>=1.4.5",
     "jupyter>=1.1.1",
     "mcp[cli]>=2.3.0",
+    "pillow>=13.0.0",
     "pymupdf>=2.2",
 ]

@@ -9,6 +9,10 @@ import shutil
 from datetime import datetime
 from typing import Literal
 import pymupdf
+import ezdxf
+from ezdxf.addons.drawing import Frontend, RenderContext, layout, config
+from ezdxf.addons.drawing import pymupdf as dxf_pymupdf
+from ezdxf.fonts import fonts
 from mcp.server.mcpserver import Image, MCPServer
 
 FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
@@ -156,7 +160,8 @@ def pdf_to_png(pdf_path:str, page:int, dpi: int = 150) -> str:
 
 @mcp.tool()
 def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
-    """PDF図面を読みたいときに、PDFのうち指定した1ページを画像にしてClaudeに見せる。図面の中身を確認したいときに使う
+    """PDF図面を読みたいときに、PDFのうち指定した1ページを画像にしてClaudeに見せる。
+    図面の中身を確認したいときに使う。
     pdf_pathはWSLのパス。pageは1から数える。エラーのときはstrを返す。"""
     if pdf_path[-4:].lower() != ".pdf":
         return f"{pdf_path}がpdfではありません。.pdfファイルを指定してください。"
@@ -168,6 +173,51 @@ def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
             return f"pageは1-{doc.page_count}で指定してください。"
         pix = doc[page -1].get_pixmap(dpi=dpi)
         return Image(data=pix.tobytes("png"),format="png")
+
+@mcp.tool()
+def view_dxf(run_id:str, name) -> Image | str:
+    """dxfファイルを作成したときに、中身を確認するために使うツール。
+    Args: 
+        run_id: str  プロジェクトのrun_id
+        name : str  確認したいdxfのファイル名（例:example.dxf）
+    Returns:
+        img :Image  画像
+        エラーのときはその理由をstrで返す。
+    """
+    if not run_id:
+        return "run_idを指定してください。"
+    if not name:
+        return "nameを指定してください"
+    if not name[-4].lower() != ".dxf":
+        return f"{name}はdxfファイルにしてください"
+    if "/" in name or "\\" in name:
+        return f"{name}に/または\\が含まれています。nameはファイル名だけにしてください。"    
+    if not OUT_DIR.exists():
+        return f"{OUT_DIR}がありません。"
+    dxf_path = OUT_DIR / f"{name}"
+    if not dxf_path.exists():
+        return f"{OUT_DIR}に{name}がありません。確認してください。"
+    if dxf_path.name != name:
+        return f"{name}はファイル名だけにしてください。"
+    try:
+        doc = ezdxf.readfile(dxf_path)
+        for style in doc.styles:
+            style.dxf.font = "msgotic.tcc"
+        backend = dxf_pymupdf.PyMuPdfBackend()
+        cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE,
+                                color_policy=config.ColorPolicy.BLACK)
+        Frontend(RenderContext(doc), backend,config=config).draw_layout(doc.modelspace())
+        page = layout.Page(297,210,layout.Units.mm,margins=layout.Margins.all(10))
+        png = backend.get_pixmap_bytes(page, fmt="png", dpi=100)
+        img_dir = OUT_DIR / "img"
+        img_dir.mkdir(exist_ok=True)
+        img_file_name = name[-3] + "png"
+        img_file_path = img_dir / img_file_name
+        with open(img_file_path, "w") as f:
+            f.write(png)
+        return Image(data=png, format="png")
+    except Exception:
+        return f"{name}を読み込んでpngに変換できませんでした:{Exception}"
 
 @mcp.tool()
 def extract_page(run_id:str, page: int) ->dict | str:
