@@ -8,11 +8,13 @@ import secrets
 import shutil
 from datetime import datetime
 from typing import Literal
+from collections import Counter
 import pymupdf
 import ezdxf
 from ezdxf.addons.drawing import Frontend, RenderContext, layout, config
 from ezdxf.addons.drawing import pymupdf as dxf_pymupdf
 from ezdxf.fonts import fonts
+from ezdxf import bbox
 from mcp.server.mcpserver import Image, MCPServer
 
 FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
@@ -223,10 +225,11 @@ def view_dxf(run_id:str, name:str) -> Image | str:
         return Image(data=png, format="png")
     except Exception as e:
         return f"{name}を読み込んでpngに変換できませんでした:{e}"
+    
 @mcp.tool()
 def check_dxf(run_id:str, name:str) -> dict | str:
     """
-    保存済みのDXFファイルを、/analyseの3表（寸法対応表など）と照合したいとき、DXFに入った実際の情報を確認するために使うツール。
+    保存済みのDXFファイルを、/analysisの3表（寸法対応表など）と照合したいとき、DXFに入った実際の情報を確認するために使うツール。
     run_python で DXF を保存したあとに使う。見た目は view_dxf、数値はこの道具で確認する。
     Args: 
         run_id : str  projectのrun_id
@@ -251,13 +254,35 @@ def check_dxf(run_id:str, name:str) -> dict | str:
     project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
     if not project_dir:
         return f"{run_id}に合致するプロジェクトがありません。"
-    dxf_path = project_dir[0] / f"out/{name}"
+    dxf_path = project_dir[0] / "out"/ name
     if dxf_path.name != name:
         return f"{name}が不正なpathになっています。"
     if not dxf_path.exists():
-        return f""
+        return f"{dxf_path}にファイルがありません。"
+    try:
+        doc = ezdxf.readfile(dxf_path)
+        msp = doc.modelspace()
+        layers = dict(Counter([e.dxf.layer for e in msp]))
+        circles = []
+        for c in msp.query("CIRCLE"):
+            circles.append(
+                [c.dxf.layer, round(c.dxf.radius*2, 1), round(c.dxf.center.x, 1), round(c.dxf.center.y, 1)]
+            )
+        dimensions = []
+        for d in msp.query("DIMENSION"):
+            dimensions.append(round(d.get_measurement(), 1))
+        outline = ezdxf.bbox.extents(msp.query("*[layer=='OUTLINE']"))
+        if not outline.has_data:
+            return "OUTLINEレイヤーにデータがありません。"
+        outlines = [round(outline.size.x,1), round(outline.size.y, 1)]
 
-    return ""
+            
+
+        return {"layers":layers, "circles":circles, "dimensions":dimensions, "outlines":outlines}
+
+    except Exception as e:
+        return f"{dxf_path}を確認することができませんでした。エラー：{e}"
+    
 
 @mcp.tool()
 def extract_page(run_id:str, page: int) ->dict | str:
