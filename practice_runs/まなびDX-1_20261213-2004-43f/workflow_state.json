@@ -136,6 +136,20 @@
       "ok": true,
       "output": "outlines: 6 (expect 6)\ndims: [150.0, 110.0, 20.0, 250.0, 200.0, 25.0, 20.0, 14.0, 17.0]",
       "on": "ezdxf"
+    },
+    {
+      "name": "p02_rev01_dxf.py",
+      "script_hash": "248bab35",
+      "ok": true,
+      "output": "lwpolylines: [('OUTLINE', 6), ('RECESS', 6), ('OUTLINE', 4)]\ncircles: [('OUTLINE', 95.7), ('REF', 105.7)]\ndims: [220.0, 238.0, 48.0, 148.0, 180.0, 12.0, 95.7, 25.0]\nnon-ascii text: []",
+      "on": "ezdxf"
+    },
+    {
+      "name": "p02_rev01_dxf_v2.py",
+      "script_hash": "d86aef93",
+      "ok": true,
+      "output": "dims: [220.0, 238.0, 48.0, 148.0, 180.0, 12.0, 95.7, 25.0]\nnon-ascii strings: []\ndim texts: ['<>', 'DIA 95.7', 'R25']",
+      "on": "ezdxf"
     }
   ]
 }

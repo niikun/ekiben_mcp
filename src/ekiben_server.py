@@ -223,6 +223,41 @@ def view_dxf(run_id:str, name:str) -> Image | str:
         return Image(data=png, format="png")
     except Exception as e:
         return f"{name}を読み込んでpngに変換できませんでした:{e}"
+@mcp.tool()
+def check_dxf(run_id:str, name:str) -> dict | str:
+    """
+    保存済みのDXFファイルを、/analyseの3表（寸法対応表など）と照合したいとき、DXFに入った実際の情報を確認するために使うツール。
+    run_python で DXF を保存したあとに使う。見た目は view_dxf、数値はこの道具で確認する。
+    Args: 
+        run_id : str  projectのrun_id
+        name: str  dxfファイルの名前。
+    Returns:
+        dict:
+            layers: dict[str,int]        レイヤー名ごとの図形の数
+            outline_size: list[float]    OUTLINEレイヤー全体の幅と高さ(mm)。複数のビューを含む場合は全体の大きさ
+            circles: list                円の [レイヤー, 直径, 中心x, 中心y]
+            dimensions: list[float]      寸法の測定値(mm)
+            non_ascii: list[str]         半角以外の文字を含む文字列（図面と寸法ブロックの中）
+        errorの場合は、strで理由を出力します。
+    """
+    if not run_id:
+        return "run_idを指定してください。"
+    if not name:
+        return "確認するdxfのnameを指定してください。"
+    if name[-4:].lower() != ".dxf":
+        return f"{name}はdxfファイルにしてください"
+    if "/" in name or "\\" in name:
+        return f"{name}に/または\\が含まれています。nameはファイル名だけにしてください。"    
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    dxf_path = project_dir[0] / f"out/{name}"
+    if dxf_path.name != name:
+        return f"{name}が不正なpathになっています。"
+    if not dxf_path.exists():
+        return f""
+
+    return ""
 
 @mcp.tool()
 def extract_page(run_id:str, page: int) ->dict | str:
