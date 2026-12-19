@@ -1,6 +1,7 @@
 import sys
 import json
 import os
+import csv
 import subprocess
 from pathlib import Path
 import hashlib
@@ -296,7 +297,60 @@ def check_dxf(run_id:str, name:str) -> dict | str:
                         nonascii_text.append(current_text)
         return {"layers":layers, "circles":circles, "dimensions":dimensions, "outline_size":outline_size,  "non_ascii":nonascii_text}
     except Exception as e:
-        return f"{dxf_path}を確認することができませんでした。エラー：{e}"    
+        return f"{dxf_path}を確認することができませんでした。エラー：{e}"   
+     
+@mcp.tool()
+def check_csv(run_id:str,name:str) -> dict | str:
+    """
+    run_python で CSV を保存したあとに使う。３表(parts.json)・材料表と部品表を照合するとき、
+    out/にある部品表のデータを見た目ではなく、中身の値を確認する確認するために使うツール。
+    Args:
+        run_id: str     プロジェクトのrun_id
+        name:str        csvのファイル名
+    Returns:
+        dict:
+            header: list(str)       csvのheader[図番,部品ID,外形寸法X(mm),外形寸法Y(mm),外形寸法Z(mm),個数,部品体積(cm³),比重,単重(kg),合計重量(kg),単価,価格,注記]
+            rows:list(dict)
+                dict:
+                    図番: str            図番の名前
+                    部品ID: str          部品の名前
+                    外形寸法X(mm):str    部品の寸法のうちx(mm)
+                    外形寸法Y(mm):str    部品の寸法のうちy(mm)
+                    外形寸法Z(mm):str    部品の寸法のうちz(mm)
+                    個数:str             部品の個数
+                    部品体積(cm³):str    体積（㎤）
+                    比重:str             部品の比重
+                    単重(kg):str         部品１個あたりの重量(kg)
+                    合計重量(kg):str     部品の合計重量(kg)
+                    単価:str             部品の単価（不明のときは空欄）空欄は０円ではない
+                    価格:str             部品の価格（不明のときは空欄）空欄は０円ではない
+                    注記:str             部品の注記（ない場合は"")
+        エラーの場合は、理由をstrで返します。
+    """
+    if not run_id:
+        return f"run_idを指定してください。"
+    if not name:
+        return f"nameを指定してください。"
+    if name[-4:].lower() != ".csv":
+        return f"{name}はcsvファイルにしてください"
+    if "/" in name or "\\" in name:
+        return f"{name}に/または\\が含まれています。nameはファイル名だけにしてください。"    
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    csv_path = project_dir[0] / "out"/ name
+    if csv_path.name != name:
+        return f"{name}が不正なpathになっています。"
+    if not csv_path.exists():
+        return f"{csv_path}にファイルがありません。"
+    with open(csv_path, "r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        rows = list(reader)
+        header = reader.fieldnames
+    return {
+        "header": header,
+        "rows":rows
+    }
 
 @mcp.tool()
 def extract_page(run_id:str, page: int) ->dict | str:
@@ -524,19 +578,23 @@ def add_question(run_id:str, question:str, decider:Literal["自社","客先","�
 
 @mcp.tool()
 def submit_table(
-    run_id:str, kind:Literal["dimensions", "views", "parts"], rows:list[dict[str, str]]
+    run_id:str, kind:Literal["dimensions", "views", "parts","features"], rows:list[dict[str, str]]
     ) ->dict | str:
     """
     寸法、ビュー対応、部品について、発見した時に記録する関数です。
     Args:
         run_id:str  プロジェクトのrun_id
-        kind: Literal["dimensions", "views", "parts"] (寸法対応表・ビュー対応表・部品対応表）
+        kind: Literal["dimensions", "views", "parts", "features"] (寸法対応表・ビュー対応表・部品対応表・加工部位対応表）
         rows: list[dict[str,str]]  各表をdictのlistとして保持している。各表に含まれる項目は以下の通り。
             REQUIRED_COLUMNS = {
                 "dimensions": {"部品", "特徴", "ビュー", "共通軸", "寸法の種類", "原図値", "溶接前採用値", "出典"},
                 "views": {"ビュー", "視線方向", "共通軸", "対応する特徴"},
                 "parts": {"部品番号", "輪郭", "数量", "材質", "板厚または断面", "配置", "接合先", "購入素材形状"},
+                "features":{"部位ID","部品","種別","ビュー","位置","採用値","状態"}
             }
+            featuresの種別:Literal["H","M","J","B","G"]のいずれか
+            featuresの位置:位置は図面上の座標を書く(例:x=110,z=148)。ハンドルではない。
+            featuresの状態:Literal["確定","仮採用","保留"]のいずれか
     Returns:
         dict[path:str, rows:int] 保存先と行数の dictをかえす
         もし、途中でエラーがあったらstrで問題点を返す
@@ -545,6 +603,7 @@ def submit_table(
         "dimensions": {"部品", "特徴", "ビュー", "共通軸", "寸法の種類", "原図値", "溶接前採用値", "出典"},
         "views": {"ビュー", "視線方向", "共通軸", "対応する特徴"},
         "parts": {"部品番号", "輪郭", "数量", "材質", "板厚または断面", "配置", "接合先", "購入素材形状"},
+        "features":{"部位ID","部品","種別","ビュー","位置","採用値","状態"}
     }
     if not run_id:
         return "run_idを指定してください"
@@ -572,16 +631,15 @@ def submit_table(
     state = open_workflow_state(run_id)
     if isinstance(state, str):
         return f"{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
-    remaining = [k for k in ["dimensions", "views", "parts"] 
-                 if not Path(f"{project_path}/analysis/{k}.json").exists()]
+    remaining = [k for k in ["dimensions", "views", "parts", "features"] 
+    if not Path(f"{project_path}/analysis/{k}.json").exists()]
     if len(remaining)== 0:
-        state["next_action"] = "３表の作成終了"
+        state["next_action"] = "4表の作成終了"
     else:
         state["next_action"] = f"残りの表（{'、'.join(remaining)}）を submit_table で保存する。"
     result = write_workflow_state(run_id, state)
     if isinstance(result, str):
         return f"workflow_state.jsonを保存することができませんでした。:{result}"
-    
     return {"analysis_path":file_path,"row_counts":len(rows)}
 
 @mcp.tool()
@@ -646,7 +704,7 @@ def advance(run_id: str) -> dict | str:
         project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
         if not project_path:
             return f"{run_id}に合致するプロジェクトがありません。"
-        for analysis in ["dimensions", "views", "parts"]:
+        for analysis in ["dimensions", "views", "parts","features"]:
             file_path = Path(f"{project_path[0]}/analysis/{analysis}.json")
             if not file_path.exists():
                 missing.append(f"{analysis}を作成する。")
