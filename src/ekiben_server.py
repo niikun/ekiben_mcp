@@ -590,11 +590,14 @@ def submit_table(
                 "dimensions": {"部品", "特徴", "ビュー", "共通軸", "寸法の種類", "原図値", "溶接前採用値", "出典"},
                 "views": {"ビュー", "視線方向", "共通軸", "対応する特徴"},
                 "parts": {"部品番号", "輪郭", "数量", "材質", "板厚または断面", "配置", "接合先", "購入素材形状"},
-                "features":{"部位ID","部品","種別","ビュー","位置","採用値","状態"}
+                "features":{"部位ID","部品","種別","ビュー","位置","採用値","状態","x_min","x_max","y_min","y_max"}
             }
             featuresの種別:Literal["H","M","J","B","G"]のいずれか
-            featuresの位置:位置は図面上の座標を書く(例:x=110,z=148)。ハンドルではない。
+            featuresの位置:x_max,x_min,y_max,y_minの4つの値（四角）で位置を決める。入力は文字、関数内で変換して出力はfloat。
+            （例:斜めの辺（x_max=50,x_min=10,y_max=138,y_min=118） 
+                 穴の場合(（x_max=50,x_min=50,y_max=138,y_min=138）最大=最小にして中心の座標を表現する。
             featuresの状態:Literal["確定","仮採用","保留"]のいずれか
+            座標系について、部品ごとの DXF の座標（mm）、左下が原点、x が横、y が縦とします。
     Returns:
         dict[path:str, rows:int] 保存先と行数の dictをかえす
         もし、途中でエラーがあったらstrで問題点を返す
@@ -603,7 +606,7 @@ def submit_table(
         "dimensions": {"部品", "特徴", "ビュー", "共通軸", "寸法の種類", "原図値", "溶接前採用値", "出典"},
         "views": {"ビュー", "視線方向", "共通軸", "対応する特徴"},
         "parts": {"部品番号", "輪郭", "数量", "材質", "板厚または断面", "配置", "接合先", "購入素材形状"},
-        "features":{"部位ID","部品","種別","ビュー","位置","採用値","状態"}
+        "features":{"部位ID","部品","種別","ビュー","位置","採用値","状態","x_min","x_max","y_min","y_max"}
     }
     if not run_id:
         return "run_idを指定してください"
@@ -614,6 +617,28 @@ def submit_table(
         missing = REQUIRED_COLUMNS[kind] - row.keys()
         if missing:
             return f"{i}行目に足りない列:{'、'.join(sorted(missing))}"
+    if kind == "features":
+        for i, row in enumerate(rows, start=1):
+            try:
+                row["x_min"] = float(row["x_min"])
+            except Exception as e:
+                return f"{i}行目のx_minをfloatにできませんでした。:{e}"
+            try:
+                row["x_max"] = float(row["x_max"])
+            except Exception as e:
+                return f"{i}行目のx_maxをfloatにできませんでした。:{e}"
+            try:
+                row["y_min"] = float(row["y_min"])            
+            except Exception as e:
+                return f"{i}行目のy_minをfloatにできませんでした。:{e}"
+            try:
+                row["y_max"] = float(row["y_max"]) 
+            except Exception as e:
+                return f"{i}行目のy_maxをfloatにできませんでした。:{e}"
+            if row["x_min"] > row["x_max"]:
+                return f"{i}行目のx_min:{row["x_min"]}がx_max:{row["x_max"]}より大きい。"
+            if row["y_min"] > row["y_max"]:
+                return f"{i}行目のy_min:{row["y_min"]}がy_max:{row["y_max"]}より大きい。"   
     ## フォルダを作る
     project_paths = list(RUNS_DIR.glob(f"*_{run_id}"))
     if not project_paths:
