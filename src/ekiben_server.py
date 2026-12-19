@@ -226,6 +226,13 @@ def view_dxf(run_id:str, name:str) -> Image | str:
     except Exception as e:
         return f"{name}を読み込んでpngに変換できませんでした:{e}"
     
+def get_text(e) -> str:
+    # TEXT なら e.dxf.text、MTEXT なら e.text を返す
+    if e.dxftype() == "TEXT":
+        return e.dxf.text
+    else:
+        return e.text
+
 @mcp.tool()
 def check_dxf(run_id:str, name:str) -> dict | str:
     """
@@ -237,10 +244,10 @@ def check_dxf(run_id:str, name:str) -> dict | str:
     Returns:
         dict:
             layers: dict[str,int]        レイヤー名ごとの図形の数
-            outline_size: list[float]    OUTLINEレイヤー全体の幅と高さ(mm)。複数のビューを含む場合は全体の大きさ
+            outline_size: list[float]    OUTLINEレイヤー全体の幅と高さ(mm)。複数のビューを含む場合は全体の大きさ,OUTLINEレイヤーがない場合は空のリスト[]。
             circles: list                円の [レイヤー, 直径, 中心x, 中心y]
             dimensions: list[float]      寸法の測定値(mm)
-            non_ascii: list[str]         半角以外の文字を含む文字列（図面と寸法ブロックの中）
+            non_ascii: list[str]         半角以外の文字を含む文字列（図面と寸法ブロックの中） get_textを使います。
         errorの場合は、strで理由を出力します。
     """
     if not run_id:
@@ -268,21 +275,28 @@ def check_dxf(run_id:str, name:str) -> dict | str:
             circles.append(
                 [c.dxf.layer, round(c.dxf.radius*2, 1), round(c.dxf.center.x, 1), round(c.dxf.center.y, 1)]
             )
+        outline = bbox.extents(msp.query("*[layer=='OUTLINE']"))
+        if outline.has_data:
+            outline_size = [round(outline.size.x,1), round(outline.size.y, 1)]
+        else:
+            outline_size = []
         dimensions = []
         for d in msp.query("DIMENSION"):
             dimensions.append(round(d.get_measurement(), 1))
-        outline = ezdxf.bbox.extents(msp.query("*[layer=='OUTLINE']"))
-        if not outline.has_data:
-            return "OUTLINEレイヤーにデータがありません。"
-        outlines = [round(outline.size.x,1), round(outline.size.y, 1)]
-
-            
-
-        return {"layers":layers, "circles":circles, "dimensions":dimensions, "outlines":outlines}
-
+        nonascii_text = []
+        for e in msp.query("TEXT MTEXT"):
+            current_text = get_text(e)
+            if not current_text.isascii():
+                nonascii_text.append(current_text)
+        for d in doc.blocks:
+            for e in d.query("TEXT MTEXT"):
+                current_text = get_text(e)
+                if not current_text in nonascii_text:
+                    if not current_text.isascii():
+                        nonascii_text.append(current_text)
+        return {"layers":layers, "circles":circles, "dimensions":dimensions, "outline_size":outline_size,  "non_ascii":nonascii_text}
     except Exception as e:
-        return f"{dxf_path}を確認することができませんでした。エラー：{e}"
-    
+        return f"{dxf_path}を確認することができませんでした。エラー：{e}"    
 
 @mcp.tool()
 def extract_page(run_id:str, page: int) ->dict | str:
