@@ -30,6 +30,13 @@ NEXT_ACTION = {
     "⑤":"未設定",
     "⑥":"未設定"
 }
+SCALE_CHOICES = (1, 2, 5, 10)            
+DRAWING_AREA = (190, 175)                
+MM = 72 / 25.4                           
+PDF_FONT = "/mnt/c/Windows/Fonts/msgothic.ttc"
+LINE_WEIGHTS = {"OUTLINE": 50, "RECESS": 35}   
+TITLE_X0, TITLE_X1, TITLE_Y0 = 206, 287, 24   
+PENDING_CHARS = 24                        
 
 mcp = MCPServer("ekiben")
 
@@ -59,8 +66,6 @@ def list_runs() -> list[str]:
     '図面ID_実行ID'をlistとして出力する。もし、成果物がなければ練習データを使う。"""
     paths = list(RUNS_DIR.glob("*"))
     return [path.name for path in paths if path.is_dir()]
-
-
 
 @mcp.tool()
 def get_state(run_id: str| None = None, project_name:str | None=None) -> str:
@@ -183,6 +188,47 @@ def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
         pix = doc[page -1].get_pixmap(dpi=dpi)
         return Image(data=pix.tobytes("png"),format="png")
 
+def pick_scale(width:float, height: float) -> int | None:
+    """外形（mm）が枠に収まる、いちばん大きい尺度の分母を返す。
+    どれも入らなければ None。"""
+    for n in SCALE_CHOICES:
+        if width / n <= DRAWING_AREA[0] and height / n <= DRAWING_AREA[1]:
+            return n
+    return None
+
+def dxf_to_drawing_pdf(dxf_path: Path) -> tuple:
+    """DXFを読み、図だけのPDFにする。(PDF, 尺度の分母, (外形の幅, 高さ)) を返す。
+    DXFのファイルは変えない（読んで、メモリの上だけで加工する）。"""
+    doc = ezdxf.readfile(dxf_path)
+    msp = doc.modelspace()
+    for e in list(msp.query("TEXT")):
+        if e.dxf.layer == "NOTE" and e.dxf.insert.y < -50:
+            msp.delete_entity(e)
+    ext = bbox.extents(msp)
+    if not ext.has_data:
+        raise ValueError("DXFに図形がありません")
+    width, height = ext.size.x, ext.size.y
+    n = pick_scale(width, height)
+    if n is None:
+        raise ValueError(f"外形 {width:.0f}×{height:.0f} mm は、1:{SCALE_CHOICES[-1]} でも枠に入りません")
+    for layer in doc.layers:
+        layer.dxf.lineweight = LINE_WEIGHTS.get(layer.dxf.name, 18)
+    cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE,
+                               color_policy=config.ColorPolicy.BLACK)
+    backend = dxf_pymupdf.PyMuPdfBackend()
+    Frontend(RenderContext(doc), backend, config=cfg).draw_layout(msp)
+    page = layout.Page(DRAWING_AREA[0], DRAWING_AREA[1], layout.Units.mm, margins=layout.Margins.all(0))
+    data = backend.get_pdf_bytes(page, settings=layout.Settings(scale=1 / n, fit_page=False))
+    return pymupdf.open("pdf", data), n, (width, height)
+
+def put_text(sheet, rect_mm: tuple, text: str, sizes: tuple) -> bool:
+    """枠に入る最大の文字サイズで書く。どの大きさでも入らなければ False（何も書かない）。"""
+    rect = pymupdf.Rect(*[v * MM for v in rect_mm])
+    for size in sizes:
+        if sheet.insert_textbox(rect, text, fontsize=size, fontname="jp", fontfile=PDF_FONT) >= 0:
+            return True
+    return False
+
 @mcp.tool()
 def make_part_pdf(run_id:str) -> list | str:
     """
@@ -190,7 +236,15 @@ def make_part_pdf(run_id:str) -> list | str:
     Args:
         run_id: str    プロジェクトのrun_id
     Returns:
-        完了した場合は表題欄をdictで返す。
+        list:  各partsの表題のdictをリストにして返す。
+            dict:
+                "name":str            パーツの名前
+                "count":str           パーツの個数
+                "material":str        パーツの材質  
+                "thin":str            パーツの厚み
+                "process":str         パーツの工程
+                "part_mm":str         単位
+                "pending":list[dict]  [{"id":質問番号,"text":未解決の質問}]。答えが出たら、除外される。
         エラーが出た場合はstrで理由を返す。
     """
     if not run_id:
@@ -198,6 +252,12 @@ def make_part_pdf(run_id:str) -> list | str:
     project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
     if not project_path:
         return f"{run_id}に合致するプロジェクトがありません。"
+    state_path = project_path[0] / "workflow_state.json"
+    if not state_path.exists():
+        return f"{run_id}にworkflow_state.jsonがありません。"
+    with open(state_path, "r", encoding="utf-8") as f:
+        state = json.load(f)
+    unresolved = state["unresolved"]
     parts_path = project_path[0] / "analysis/parts.json"
     if not parts_path.exists():
         return f"{parts_path}にparts.jsonがありません。"
@@ -205,28 +265,119 @@ def make_part_pdf(run_id:str) -> list | str:
         parts_json = json.load(f)
     part_headers = []
     for i, part in enumerate(parts_json,start=1):
+        part_unresolved = []
+        for question in unresolved:
+            if part["部品番号"] in question.get("parts",[part["部品番号"]]) or "全体" in question.get("parts",[]):
+                if question["status"] == "open":
+                    part_unresolved.append({"id":question["id"],"text":question["text"]})
         try:
-            part_num = part["部品番号"] + " " + part["名称（仮）"] + " (名称は仮)"
+            part_name = part["部品番号"] + " " + part["名称（仮）"] + " (名称は仮)"
             part_count = part["数量"]
             part_material = part["材質"]
             part_thin = part["板厚または断面"]
             part_process = "溶接前 購入素材: " + part["購入素材形状"]
             part_mm = "mm"
-            # scaleは未設定
-            # 保留未確定は未設定
+            # scaleは未設定            
             part_headers.append({
-                "part_num":part_num,
-                "part_count":part_count,
-                "part_material":part_material,
-                "part_thin":part_thin,
-                "part_process":part_process,
-                "part_mm":part_mm
+                "name":part_name,
+                "count":part_count,
+                "material":part_material,
+                "thin":part_thin,
+                "process":part_process,
+                "part_mm":part_mm,
+                "pending":part_unresolved
             })
         except Exception as e:
             return f"{i}番目の部品で、parts.jsonから表題を抽出できませんでした。エラー{e}"
     return part_headers
         
 
+
+
+@mcp.tool()
+def render_part_pdf(run_id: str, part_id: str, name: str) -> dict | str:
+    """部品図DXFから、A4横の確認用PDFを out/ に作る。尺度は図の外形から自動で選ぶ。
+    表題欄は analysis/parts.json から、保留欄は workflow_state.json の未解決の質問から作る
+    （答えが出た質問は載らない）。DXFは変えない。同じ名前のPDFがあれば上書きせず断る。
+    write_case_script と run_python で DXF を作り、view_dxf で確認したあとに使う。
+    作ったあとは view_pdf_page で、寸法・文字の重なり・日本語の表示を目で確認すること。
+    Args:
+        run_id: str   プロジェクトのrun_id
+        part_id: str  parts.json の部品番号（例："P02"）
+        name: str     out/ にある部品図DXFのファイル名（例："P02_溶接前_rev01_v2.dxf"）
+    Returns:
+        dict: pdf（保存先のファイル名）、scale（例："1:2"）、extent_mm（図の外形 幅・高さ）、
+              pending（載せた保留の質問の件数）
+        エラーのときは理由を str で返す。
+    """
+    if not run_id:
+        return "run_idを指定してください。"
+    if not part_id:
+        return "part_idを指定してください。"
+    if not name or name[-4:].lower() != ".dxf":
+        return f"nameは .dxf のファイル名にしてください。受け取った値：{name!r}"
+    if Path(name).name != name:
+        return f"{name}はファイル名だけにしてください（フォルダは付けません）。"
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に該当するプロジェクトがありません。"
+    out_dir = project_dir[0] / "out"
+    dxf_path = out_dir / name
+    if not dxf_path.exists():
+        return f"{out_dir}に{name}がありません。"
+    dst = out_dir / (Path(name).stem + ".pdf")
+    if dst.exists():
+        return f"{dst.name}はすでにあります。上書きしません。別のDXF名にするか、人が消してください。"
+    titles = make_part_pdf(run_id)
+    if isinstance(titles, str):
+        return titles
+    title = next((t for t in titles if t["name"].startswith(part_id + " ")), None)
+    if title is None:
+        return f"{part_id}がparts.jsonにありません。ある部品：{[t['name'].split()[0] for t in titles]}"
+    try:
+        drawing, n, (width, height) = dxf_to_drawing_pdf(dxf_path)
+    except Exception as e:
+        return f"{name}を図にできませんでした：{e}"
+
+    drawing_name = project_dir[0].name[:-len(run_id) - 1]            # 「図面名_run_id」の図面名
+    rev = next((t for t in Path(name).stem.split("_") if t.startswith("rev")), "rev?")
+    scale_text = "1:1" if n == 1 else f"1:{n}（A4に収めるため縮小。図中の寸法値を使う）"
+    rows = [
+        ("図名", "部品図（溶接前の単品形状）"),
+        ("図番／版", f"{drawing_name} ／ {rev}"),
+        ("部品番号", title["name"]),
+        ("数量", title["count"]),
+        ("材質", title["material"]),
+        ("板厚", title["thin"]),
+        ("工程", title["process"]),
+        ("単位", title["part_mm"]),
+        ("尺度", scale_text),
+        ("投影法", "第三角法（仮）"),
+        ("断面", "なし"),
+    ]
+    sheet_doc = pymupdf.open()
+    sheet = sheet_doc.new_page(width=297 * MM, height=210 * MM)
+    sheet.draw_rect(pymupdf.Rect(8 * MM, 8 * MM, 289 * MM, 202 * MM), width=0.8)
+    sheet.show_pdf_page(pymupdf.Rect(10 * MM, 24 * MM, (10 + DRAWING_AREA[0]) * MM, (24 + DRAWING_AREA[1]) * MM), drawing, 0)
+    put_text(sheet, (10, 10, 287, 22), "確認用（未承認・加工／発注不可）  DRAFT - REVIEW ONLY", (14,))
+    sheet.draw_rect(pymupdf.Rect(TITLE_X0 * MM, TITLE_Y0 * MM, TITLE_X1 * MM, 200 * MM), width=0.5)
+    y = TITLE_Y0 + 2
+    for key, value in rows:
+        h = 4.5 * (1 + len(value) // 16) + 2
+        sheet.draw_rect(pymupdf.Rect(TITLE_X0 * MM, y * MM, (TITLE_X0 + 16) * MM, (y + h) * MM), width=0.3)
+        sheet.draw_rect(pymupdf.Rect((TITLE_X0 + 16) * MM, y * MM, TITLE_X1 * MM, (y + h) * MM), width=0.3)
+        put_text(sheet, (TITLE_X0 + 1, y + 1, TITLE_X0 + 16, y + h), key, (8,))
+        if not put_text(sheet, (TITLE_X0 + 17, y + 1, TITLE_X1, y + h), value, (8, 7, 6)):
+            return f"表題欄の「{key}」の文が長すぎて入りません：{value[:30]}…"
+        y += h
+    pending = title["pending"]
+    lines = [f"{q['id']} {q['text'][:PENDING_CHARS]}{'…' if len(q['text']) > PENDING_CHARS else ''}" for q in pending]
+    memo = "【保留・未確定】（質問の全文は workflow_state.json）\n" + ("\n".join(lines) if lines else "なし")
+    if not put_text(sheet, (TITLE_X0 + 1, y + 3, TITLE_X1 - 1, 199), memo, (7.5, 7, 6.5, 6, 5.5, 5)):
+        return "保留の欄が、いちばん小さい文字でも入りません。質問の件数が多すぎます。"
+    sheet_doc.subset_fonts()                     # 使った文字だけをフォントから残す（8.5MB → 約0.1MB）
+    sheet_doc.save(dst, garbage=4, deflate=True)
+    return {"pdf": dst.name, "scale": f"1:{n}", "extent_mm": [round(width), round(height)], "pending": len(pending)}
 
 
 @mcp.tool()
