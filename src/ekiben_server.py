@@ -184,6 +184,52 @@ def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
         return Image(data=pix.tobytes("png"),format="png")
 
 @mcp.tool()
+def make_part_pdf(run_id:str) -> list | str:
+    """
+    parts.jsonをもとにpdfで各部品のpdfを作成するときに使うツール。
+    Args:
+        run_id: str    プロジェクトのrun_id
+    Returns:
+        完了した場合は表題欄をdictで返す。
+        エラーが出た場合はstrで理由を返す。
+    """
+    if not run_id:
+        return f"run_idを指定してください。"
+    project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_path:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    parts_path = project_path[0] / "analysis/parts.json"
+    if not parts_path.exists():
+        return f"{parts_path}にparts.jsonがありません。"
+    with open(parts_path, "r", encoding="utf-8") as f:
+        parts_json = json.load(f)
+    part_headers = []
+    for i, part in enumerate(parts_json,start=1):
+        try:
+            part_num = part["部品番号"] + " " + part["名称（仮）"] + " (名称は仮)"
+            part_count = part["数量"]
+            part_material = part["材質"]
+            part_thin = part["板厚または断面"]
+            part_process = "溶接前 購入素材: " + part["購入素材形状"]
+            part_mm = "mm"
+            # scaleは未設定
+            # 保留未確定は未設定
+            part_headers.append({
+                "part_num":part_num,
+                "part_count":part_count,
+                "part_material":part_material,
+                "part_thin":part_thin,
+                "part_process":part_process,
+                "part_mm":part_mm
+            })
+        except Exception as e:
+            return f"{i}番目の部品で、parts.jsonから表題を抽出できませんでした。エラー{e}"
+    return part_headers
+        
+
+
+
+@mcp.tool()
 def view_dxf(run_id:str, name:str) -> Image | str:
     """dxfファイルを作成したときに、中身を確認するために使うツール。
     Args: 
@@ -539,23 +585,22 @@ def search_section_from_prompts(run_id:str, word:str) -> dict | str:
     for heading_result in heading_results:
         if not heading_result in state["references_read"]:
             state["references_read"].append(heading_result)
-    for ref in state["references_read"]:
-        if ref.startswith(state["substage"]):
-            state["next_action"]= NEXT_ACTION[state["substage"]]
+            if heading_result.startswith(state["substage"]):
+                state["next_action"]= NEXT_ACTION[state["substage"]]
     result = write_workflow_state(run_id, state)
     if isinstance(result, str):
         return "workflow_state.jsonを保存できませんでした。"
     return {"is_found":is_found,"sections":results}
 
-
 @mcp.tool()
-def add_question(run_id:str, question:str, decider:Literal["自社","客先","外注先"]) -> dict | str:
+def add_question(run_id:str, question:str, decider:Literal["自社","客先","外注先"],parts:list[str]) -> dict | str:
     """作業中に疑問や確認したいことができたときに、未解決の課題として、
     workflow_state.jsonの"unresolved"に、記録しておくためのツール。
     Args: 
         run_id: str  対象となるプロジェクトのrun_id
-        question: str  作業中に発生した疑問
+        question: str                             作業中に発生した疑問
         decider:Literal["自社", "客先", "外注先"]  疑問を誰が判断するか
+        parts:list[str]                           課題がどの部品に関することかをリストで知らせる。例（["P02"]、["全体"])。[]は断る。
     Returns:
         dict: 未解決の課題として記録した項目をdictで返す。
         エラーがある場合は、それが分かるstrを返す。
@@ -564,12 +609,33 @@ def add_question(run_id:str, question:str, decider:Literal["自社","客先","�
         return "run_idを指定して下さい。"
     if not question.strip():
         return "questionを入力してください。"
+    project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_path:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    parts_path = project_path[0] / "analysis/parts.json"
+    if not parts:
+        return "partsを指定してください。"
+    if parts_path.exists():
+        with open(parts_path, "r", encoding="utf-8") as f:
+                parts_json = json.load(f) 
+        parts_json_names = []
+        for part in parts_json:
+            parts_json_names.append(part["部品番号"])
+        for part in parts:
+            if part == "全部" or part == "全体":
+                continue
+            elif not part in parts_json_names:
+                return f"{part}が{parts_json_names}にはありません。"
+        is_parts_json = True
+    else:
+        is_parts_json = False
+    
     state = open_workflow_state(run_id)
     if isinstance(state, str):
         return f"{run_id}のworkflow_state.jsonを開くことができませんでした。:{state}"
     current_len = len(state["unresolved"])
     new_id = f"Q{current_len + 1:02d}"
-    new_item = {"id":new_id,"text":question, "decider":decider,"status":"open"}   
+    new_item = {"id":new_id,"text":question, "decider":decider,"parts":parts, "is_parts_json":is_parts_json,"status":"open"}   
     state["unresolved"].append(new_item)
     result = write_workflow_state(run_id, state)
     if isinstance(result, str):
