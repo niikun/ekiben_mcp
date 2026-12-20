@@ -230,9 +230,9 @@ def put_text(sheet, rect_mm: tuple, text: str, sizes: tuple) -> bool:
     return False
 
 @mcp.tool()
-def make_part_pdf(run_id:str) -> list | str:
+def get_part_titleblocks(run_id:str) -> list | str:
     """
-    parts.jsonをもとにpdfで各部品のpdfを作成するときに使うツール。
+    各部品の表題欄の値と、その部品に関わる未解決の質問（pending）を返す。PDF は作らない。PDF にするのは render_part_pdf。
     Args:
         run_id: str    プロジェクトのrun_id
     Returns:
@@ -328,7 +328,7 @@ def render_part_pdf(run_id: str, part_id: str, name: str) -> dict | str:
     dst = out_dir / (Path(name).stem + ".pdf")
     if dst.exists():
         return f"{dst.name}はすでにあります。上書きしません。別のDXF名にするか、人が消してください。"
-    titles = make_part_pdf(run_id)
+    titles = get_part_titleblocks(run_id)
     if isinstance(titles, str):
         return titles
     title = next((t for t in titles if t["name"].startswith(part_id + " ")), None)
