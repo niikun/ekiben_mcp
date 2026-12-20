@@ -268,6 +268,20 @@
       "ok": true,
       "output": "pages 1 size_mm 297.0 210.0\njp text sample: ['P02 立板（名称は仮）']\nfonts: ['MS Gothic Regular']",
       "on": "ezdxf"
+    },
+    {
+      "name": "p03_rev02_dxf.py",
+      "script_hash": "bd3643a2",
+      "ok": true,
+      "output": "dims: [50.0, 138.0, 14.0, 16.5, 12.0, 20.0, 20.0]\nnon-ascii strings: []",
+      "on": "ezdxf"
+    },
+    {
+      "name": "p03_rev02_dxf_v2.py",
+      "script_hash": "bc6d140b",
+      "ok": true,
+      "output": "dims: [50.0, 138.0, 14.0, 16.5, 12.0, 20.0, 20.0]\nnon-ascii strings: []",
+      "on": "ezdxf"
     }
   ]
 }
