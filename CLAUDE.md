@@ -183,6 +183,12 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 - **P03 の DXF 直し（観察済）**：Claude Code が `p03_rev02_dxf.py` で M12 の文字を輪郭から離し、C20 に寸法（水平と垂直の「20」）を足した。`render_part_pdf` で PDF にすると、外形が 181×187 mm（枠の高さ 175 を超過）になり、**尺度が 1:1→1:2 に半分になった**（寸法線が 12mm はみ出しただけで、尺度の規則が次の尺度を選ぶ）。本人が「上の寸法を内側に寄せて」と伝え、`p03_rev02_dxf_v2.py` で外形 181×174 mm（枠に 1mm の余裕）、1:1 に戻った（DXF と PDF の両方を読み直して確認）。気づいた点：尺度が半分になったのは Claude が自分で見つけたのではなく、本人の指摘で直した。余裕が 1mm しかなく、寸法の文字が少し大きくなると再び 1:2 になる。古い `P03_溶接前_rev02.dxf`・`.pdf`（1:2）が `out/` に残っている。PDF を作ったことは `workflow_state.json` に記録されない（処理記録の材料）。
 - **残り**：古い PDF 2つ（`P01_溶接前_rev01.pdf`・`P03_溶接前_rev01.pdf` など、約8.5MB、手書きのスクリプトで作成）の扱い。古い質問に `parts` を足す道具（保留欄に他部品の話が混ざる）。`make_part_pdf` を `get_part_titleblocks` に改名済（2026-12-21、`render_part_pdf` から呼べるのをコピーで確認。docstring の1行目「pdfを作成する」は実際と合わず、本人が直す）。`NEXT_ACTION["④"]` の文が古い。docstring に「違う部品番号は一覧つきで断る」を書く案。次の候補：P01・P02 の PNG、重ね合わせ DXF、判断根拠と処理記録（md）。
 
+**2026-12-21 改名と、`render_features_png`（途中）**：
+- **`make_part_pdf` → `get_part_titleblocks` に改名・docstring も直した**（本人、コミット `940c5fc`）。`render_part_pdf` から呼べるのを実行フォルダのコピーで確認。学んだこと：道具の名前と説明文は Claude が選ぶ手がかり（`pdf` が名前にあると PDF を作る道具と誤解される）、`py_compile` は文法だけ、再接続しないと Claude Code には旧名が見える。
+- **表から描く道具にすると決めた**（本人）。描画の部分は本人が「書いていい」と答え、Claude が `src/feature_png.py` の `draw_features_png(dxf_path, features, dst, title)` を書いた（未コミット）。表の座標（`x_min`〜`y_max`）は DXF の左下の図（原点 (0,0)）にそのまま重なる。穴は点、辺は線、面は半透明、`保留` は点線、面取りは DXF の斜めの辺に合わせる。番号の箱は寸法の文字・他の番号と重ならない場所を探す。同名の PNG は断り、範囲外の部位は `outside_outline` に返す（最初は側面図まで含めて甘く、正面図だけに直した）。P01・P02・P03 を実行フォルダのコピーで作り、画像で確認した。
+- **`render_features_png(run_id, part_id, name)` は本人が書いている途中**（`src/ekiben_server.py`、未コミット）。直った：`y_max` の引用符、`f` の付け忘れ、`/` を含む名前と無い DXF を断る。**残り**：`features["部品"]` は `feature["部品"]`（リストと辞書の取り違えで `TypeError`）、`part_id` で絞って0件のとき表にある部品の一覧つきで断る、名前の確認は `Path(name).name != name` に、`shape` の辞書は不要（描画側は表の行をそのまま受ける）、`draw_features_png` を呼んで `out/` に保存（保存名は例 `stem + "_部位.png"`、同名は断る）、docstring の `fertures` の誤字と「いつ使うか」「戻り値」。理解チェック未回答（`features["部品"]` はなぜ `TypeError`？／DXF の図形を直して表を直し忘れたら図はどうなる？）。
+- Problems パネルの警告27件を確認：本当のバグは `y_max` の1件だけ。残りは `except Exception`（意図して広く受けている）、`subprocess.run` の `check=`、f 文字列の不要な `f`、import の並びなど。`submit_table` の `features` は、型が `str` なのに `float` に入れ替えているので、`features.json` に文字で保存されるか数値かを確かめる（今は文字）。
+
 ## 用語集（出てきたら足していく）
 
 - **Agent**：AIが、道具を使い、結果を見て、次の行動を決めることを繰り返して仕事を進める仕組み。

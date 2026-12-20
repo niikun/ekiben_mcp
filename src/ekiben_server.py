@@ -188,6 +188,55 @@ def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
         pix = doc[page -1].get_pixmap(dpi=dpi)
         return Image(data=pix.tobytes("png"),format="png")
 
+@mcp.tool()
+def render_features_png(run_id:str, part_id:str, name:str) -> dict | str:
+    """features.jsonとdxfファイルの差を確認したいときに使う。
+    feartures.jsonを実際にpngにして、dxfに配置する
+    Args:
+        run_id: str   プロジェクトのrun_id
+        part_id: str  パーツのid
+        name:         重ねる先のdxfファイルの名前
+    """
+    if not run_id:
+        return "run_idを指定してください。"
+    if not part_id:
+        return "part_idを指定してください。"
+    if not name:
+        return "dxfのファイル名を指定してください。"
+    if not name.endswith(".dxf"):
+        return f"{name}はdxfファイルではありません。"
+    if "/" in name:
+        return f"{name}に不正な文字が入っています。"
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    features_path = project_dir[0] / "analysis/features.json"
+    if not features_path.exists():
+        return f"{features_path}にfeatures.jsonがありません。"
+    with open(features_path, "r", encoding="utf-8") as f:
+        features = json.load(f)
+    features_list = []
+    for feature in features:
+        if feature["部品"] == part_id:
+            if feature["x_min"] == feature["x_max"] and feature["y_min"] == feature["y_max"]:
+                shape = {"shape":"CIRCLE", "center":(feature["x_min"], feature["y_min"])}
+            else:
+                shape = {"shape":"LINE","plot":(feature["x_min"],feature["y_min"],feature["x_max"],feature["y_max"])}
+            features_list.append(shape)
+    if not features_list:
+        return f"{part_id}に当てはまる部品がありませんでした。"
+    dxf_path = project_dir[0] / "out" / f"{name}"
+    if not dxf_path.name == name:
+        return f"{name}が正しくありません。"
+    if not dxf_path.exists():
+        return f"{dxf_path}にファイルがありません。"
+
+    
+    return ""
+
+
+
+
 def pick_scale(width:float, height: float) -> int | None:
     """外形（mm）が枠に収まる、いちばん大きい尺度の分母を返す。
     どれも入らなければ None。"""
