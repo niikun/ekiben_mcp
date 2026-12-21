@@ -192,7 +192,7 @@ def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
 @mcp.tool()
 def render_features_png(run_id:str, part_id:str, name:str) -> dict | str:
     """features.jsonとdxfファイルの差を確認したいときに使う。
-    feartures.jsonを実際にpngにして、dxfに配置する
+    features.jsonとdxfをpngにして一緒に配置するツール。
     Args:
         run_id: str   プロジェクトのrun_id
         part_id: str  パーツのid
@@ -203,7 +203,8 @@ def render_features_png(run_id:str, part_id:str, name:str) -> dict | str:
             "outside_outline":  図の外形の外にある部位ID
             "scale_px_per_mm":  表示尺度
             "size": [W, H]      サイズ
-        エラーの場青は理由をstrで返す。
+            "png":              保存したpngの名前
+        エラーの場合は理由をstrで返す。
     """
     if not run_id:
         return "run_idを指定してください。"
@@ -237,22 +238,24 @@ def render_features_png(run_id:str, part_id:str, name:str) -> dict | str:
                 "y_max":float(feature["y_max"])}
             )
     if not features_list:
-        return f"{part_id}に当てはまる部品がありませんでした。"
+        return f"{part_id}に当てはまる部品が{[feature["部品"] for feature in features]}ありませんでした。"
     dxf_path = project_dir[0] / "out" / f"{name}"
     if not dxf_path.name == name:
         return f"{name}が正しくありません。"
     if not dxf_path.exists():
         return f"{dxf_path}にファイルがありません。"
     dst = project_dir[0] / "out" / f"{name[:-4]}_部位.png" 
-    titles = get_part_titleblocks(run_id)
-    if isinstance(titles,  str):
-        return f"titleの抽出に失敗しました。{titles}"
-    result = draw_features_png(dxf_path, features_list, dst, titles)
-    
-    return result
-
-
-
+    if dst.exists():
+        return f"{dst}にすでにファイルがあります。別のdxfを指定するか。どうしても、作成が必要なら、そのファイルを消すようにユーザーに相談してください。"
+    headers = get_part_titleblocks(run_id)
+    if isinstance(headers, str):
+        return f"{run_id}のparts.jsonからヘッダーを抽出できませんでした。エラー:{headers}"
+    for header in headers:
+        if part_id == header["name"].split(" ")[0]:
+            result = draw_features_png(dxf_path, features_list, dst, header["name"])
+            result["png"] = dst.name
+            return result
+    return f"{part_id}に合致するtitleがparts.jsonにありません。"
 
 def pick_scale(width:float, height: float) -> int | None:
     """外形（mm）が枠に収まる、いちばん大きい尺度の分母を返す。
@@ -357,9 +360,6 @@ def get_part_titleblocks(run_id:str) -> list | str:
             return f"{i}番目の部品で、parts.jsonから表題を抽出できませんでした。エラー{e}"
     return part_headers
         
-
-
-
 @mcp.tool()
 def render_part_pdf(run_id: str, part_id: str, name: str) -> dict | str:
     """部品図DXFから、A4横の確認用PDFを out/ に作る。尺度は図の外形から自動で選ぶ。

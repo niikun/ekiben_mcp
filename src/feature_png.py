@@ -62,9 +62,11 @@ def _collect(msp):
                     pts = [(v.dxf.vtx0.x, v.dxf.vtx0.y), (v.dxf.vtx1.x, v.dxf.vtx1.y),
                            (v.dxf.vtx3.x, v.dxf.vtx3.y), (v.dxf.vtx2.x, v.dxf.vtx2.y)]
                     shapes.append(("DIM", pts + [pts[0]]))
-            dec = e.override().get("dimdec", 0)
+            # 文字は測定値から作り直さず、DXFが実際に表示している文字を読む
             mp = e.dxf.text_midpoint
-            dim_texts.append((f"{e.get_measurement():.{dec}f}", mp.x, mp.y, e.dxf.get("angle", 0)))
+            for v in e.virtual_entities():
+                if v.dxftype() in ("TEXT", "MTEXT"):
+                    dim_texts.append((v.plain_text(), mp.x, mp.y, e.dxf.get("angle", 0)))
     return shapes, dim_texts
 
 

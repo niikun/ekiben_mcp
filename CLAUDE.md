@@ -190,6 +190,12 @@ Claude（頭脳）──「この道具をこの引数で使いたい」──�
 - Problems パネルの警告27件を確認：本当のバグは `y_max` の1件だけ。残りは `except Exception`（意図して広く受けている）、`subprocess.run` の `check=`、f 文字列の不要な `f`、import の並びなど。`submit_table` の `features` は、型が `str` なのに `float` に入れ替えているので、`features.json` に文字で保存されるか数値かを確かめる（今は文字）。
 - **（同日の続き）`render_features_png` はほぼ完成**：`from feature_png import draw_features_png`、`part_id` で絞って `float` に変換、`out/` に `{DXF名}_部位.png` で保存、戻り値は描画結果、まで本人が書いた。**次に直す3つ**：①第4引数 `title` に `titles`（リスト）を渡していて `AttributeError`。文字列1つにする（そうすれば `get_part_titleblocks` の呼び出しは不要）②`FileExistsError`（と `float` の `ValueError`）を受けて、次にやることを添えた文章で返す ③戻り値に `png`（ファイル名）を足す。小さな点：docstring の `feartures`・「エラーの場青」の誤字、`P99` の断り文に部品一覧。表題を差し替えた試験では4部位が描けた。学んだこと：引数は順番で割り当てられる、`py_compile` では引数の数や型の間違いは見つからない。直したら再接続して Claude Code から観察する。
 
+- **（観察）`render_features_png`**：上の「次に直す3つ」は本人が直した。Claude Code から P03（`P03_溶接前_rev02_v2.dxf`）で4部位が描け、`out/P03_溶接前_rev02_v2_部位.png` を画像で確認（位置は `features.json` と一致）。残り：G01 の番号の箱が上の輪郭線に重なる（描画側）、docstring の誤字（`get_part_titleblocks` が文章を返したときの確認は直した）。同名の PNG がある状態で再実行すると断られ、Claude は消さずに本人に聞いた。
+
+- **（観察・不具合）P01・P02 の部位番号 PNG**：部位の位置は `features.json` と一致。ただし P02 は直径の寸法が「96」（DXF は「DIA 95.7」）、R25 が「25」になる。原因は Claude が書いた `src/feature_png.py` の `_collect` が、寸法の上書き文字（`dxf.text`）を使わず測定値を丸めていること（未修正、本人の OK 待ち）。番号の箱が線を隠す点も残る。
+
+**2026-12-21 番号付き PNG が3部品そろった（`render_features_png` 完成）**：本人が仕上げた（表題は文字列1つ、同名は次にやることを添えて断る、戻り値に `png`、`str` の確認）。Claude Code の観察で、道具は「成功」でも P02 の寸法が「96」「25」になっていることを画像で発見。原因は Claude が書いた `src/feature_png.py` が測定値を丸めて描いていたこと→DXF が表示する文字を読むように Claude が修正（本人の OK）。P01 の「(25)」も同じ原因で直った。残り：番号の枠が図に重なる、M01 の引き出し線が丸穴の中を指す（配置の問題）、P09 と同名の観察、理解チェック（なぜ 96 がまた出た？）。次の候補：処理記録（おすすめ）か重ね合わせ DXF。
+
 ## 用語集（出てきたら足していく）
 
 - **Agent**：AIが、道具を使い、結果を見て、次の行動を決めることを繰り返して仕事を進める仕組み。
