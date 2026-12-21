@@ -17,6 +17,7 @@ from ezdxf.addons.drawing import pymupdf as dxf_pymupdf
 from ezdxf.fonts import fonts
 from ezdxf import bbox
 from mcp.server.mcpserver import Image, MCPServer
+from feature_png import draw_features_png
 
 FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
 INSPECT_SCRIPT = Path(__file__).parent / "freecad_inspect.py"
@@ -196,6 +197,13 @@ def render_features_png(run_id:str, part_id:str, name:str) -> dict | str:
         run_id: str   プロジェクトのrun_id
         part_id: str  パーツのid
         name:         重ねる先のdxfファイルの名前
+    Returns:
+        dict:
+            "drawn": drawn      描いた部位ID
+            "outside_outline":  図の外形の外にある部位ID
+            "scale_px_per_mm":  表示尺度
+            "size": [W, H]      サイズ
+        エラーの場青は理由をstrで返す。
     """
     if not run_id:
         return "run_idを指定してください。"
@@ -218,11 +226,16 @@ def render_features_png(run_id:str, part_id:str, name:str) -> dict | str:
     features_list = []
     for feature in features:
         if feature["部品"] == part_id:
-            if feature["x_min"] == feature["x_max"] and feature["y_min"] == feature["y_max"]:
-                shape = {"shape":"CIRCLE", "center":(feature["x_min"], feature["y_min"])}
-            else:
-                shape = {"shape":"LINE","plot":(feature["x_min"],feature["y_min"],feature["x_max"],feature["y_max"])}
-            features_list.append(shape)
+            features_list.append(
+                {"部位ID":feature["部位ID"],
+                "種別":feature["種別"],
+                "状態":feature["状態"],
+                "採用値":feature["採用値"],
+                "x_min":float(feature["x_min"]),
+                "x_max":float(feature["x_max"]),
+                "y_min":float(feature["y_min"]),
+                "y_max":float(feature["y_max"])}
+            )
     if not features_list:
         return f"{part_id}に当てはまる部品がありませんでした。"
     dxf_path = project_dir[0] / "out" / f"{name}"
@@ -230,9 +243,13 @@ def render_features_png(run_id:str, part_id:str, name:str) -> dict | str:
         return f"{name}が正しくありません。"
     if not dxf_path.exists():
         return f"{dxf_path}にファイルがありません。"
-
+    dst = project_dir[0] / "out" / f"{name[:-4]}_部位.png" 
+    titles = get_part_titleblocks(run_id)
+    if isinstance(titles,  str):
+        return f"titleの抽出に失敗しました。{titles}"
+    result = draw_features_png(dxf_path, features_list, dst, titles)
     
-    return ""
+    return result
 
 
 
