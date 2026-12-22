@@ -1,3 +1,4 @@
+import re
 import sys
 import json
 import os
@@ -18,6 +19,7 @@ from ezdxf.fonts import fonts
 from ezdxf import bbox
 from mcp.server.mcpserver import Image, MCPServer
 from feature_png import draw_features_png
+from record_md import format_record_md
 
 FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
 INSPECT_SCRIPT = Path(__file__).parent / "freecad_inspect.py"
@@ -40,6 +42,80 @@ TITLE_X0, TITLE_X1, TITLE_Y0 = 206, 287, 24
 PENDING_CHARS = 24                        
 
 mcp = MCPServer("ekiben")
+
+@mcp.tool()
+def build_record(run_id:str, rev:str, memo:str) ->dict | str:
+    """Agentが何かを行ったときに使います。結果は各プロジェクトのrevごとに記録されます。
+    （例：out/判断根拠と処理記録_rev01.md）など。
+    このツールは事実を記録するツールです。
+    記録されるのは、
+        道具が自動で書く事実：
+            入力：input/ の PDF と SHA-256
+            3表・部位表：analysis/*.json の中身
+            成果物一覧：out/ の rev01 のファイルと、サイズ・SHA-256
+            質問：unresolved の全件。open は「保留・仮採用」、answered は「回答（user_quote 付き）」
+            実行履歴：script_runs（どのスクリプトを、いつ、成功か失敗か）
+        Agent が書く部分：memo（採用理由や気づきを書いた文章（事実ではなくAgentの主張として記録される）。
+        md では「Agentの記述（未検証）」という見出しで分けます。
+    Args:
+        run_id   プロジェクトのrun_id
+        rev      進行中のバージョン番号（例：rev01 など）。
+        memo     Agentが記録しているmemo
+    Returns:
+        dict: 記録した内容
+        エラーの場合はエラーを返す。
+    """
+    if not run_id:
+        return "run_idを指定してください。"
+    if not rev:
+        return "revを指定してください。"
+    if not re.fullmatch(r"rev\d{2,}",rev):
+        return f"revを正しい形にしてください(例:rev01)。現在の形:{rev}"
+    project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_path:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    input_path = list(project_path[0].glob("input/*.pdf"))
+    if not input_path:
+        return "input/にpdfがありません。"
+    state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return f"workflow_state.jsonを取得できませんでした。エラー：{state}"
+    input_sha256 = state["input_sha256"]
+    analysis_path = list(project_path[0].glob("analysis/*.json"))
+    if not analysis_path:
+        return f"{analysis_path}にファイルがありませんでした。"
+    analysis = {}
+    for path in analysis_path:
+        if path.suffix == ".json":
+            with open(path, "r", encoding="utf-8") as f:
+                analysis[path.stem] = json.load(f)
+    out_path = project_path[0] / "out"
+    out_datas = list(out_path.glob(f"*_{rev}.*"))
+    out_datas += list(out_path.glob(f"*_{rev}_*"))
+    outputs = []
+    for out in out_datas:
+        sha = hashlib.sha256(out.read_bytes()).hexdigest()[:8]
+        size = os.path.getsize(out)
+        outputs.append({"file":out.name, "size":size, "hash":sha})
+    if not outputs:
+        return f"{out_path.name}に{rev}の生成物が、まだありません。"
+    unresolved = state["unresolved"]
+    script_runs = state["script_runs"]
+    process = {"input":input_path[0].name,
+               "input_hash":input_sha256,
+               "analysis":analysis,
+               "outputs":outputs,
+               "unresolved":unresolved,
+               "script_runs":script_runs
+               }
+    process_path = out_path / f"判断根拠と処理記録_{rev}.md"
+    if process_path.exists():
+        return f"{process_path}がすでにあります。別のrevをつくるか、人に消してもらってください。"
+    result = format_record_md(run_id, rev, process["input"], input_sha256, analysis,
+                              outputs, unresolved, script_runs, memo)
+    process_path.write_text(result, encoding="utf-8")
+    return process
+
 
 @mcp.tool()
 def check_environment() -> str:
