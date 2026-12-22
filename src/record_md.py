@@ -67,5 +67,7 @@ def format_record_md(run_id: str, rev: str, input_name: str, input_sha256: str,
     parts.append(_table(runs, ["name", "script_hash", "ok", "on", "output"]))
 
     parts.append("## Claude の記述（未検証）\n")
-    parts.append((memo.strip() or "（記述なし）") + "\n")
+    # memo の `#` 見出しが事実の節に見えないよう、全行を引用（> ）にする
+    memo_text = "\n".join("> " + line for line in memo.strip().splitlines()) or "（記述なし）"
+    parts.append(memo_text + "\n")
     return "\n".join(parts)

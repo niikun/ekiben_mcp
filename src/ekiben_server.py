@@ -45,14 +45,14 @@ mcp = MCPServer("ekiben")
 
 @mcp.tool()
 def build_record(run_id:str, rev:str, memo:str) ->dict | str:
-    """Agentが何かを行ったときに使います。結果は各プロジェクトのrevごとに記録されます。
-    （例：out/判断根拠と処理記録_rev01.md）など。
-    このツールは事実を記録するツールです。
+    """成果物を作ったあと、rev ごとの区切りで1回使います。結果は各プロジェクトのrevごとに記録されます。
+    （例：out/判断根拠と処理記録_rev01.md）など。道具は事実を記録し、Agentが採用理由や気づきをmemoに残して
+    revの状況を人間にわかるように記録します。
     記録されるのは、
         道具が自動で書く事実：
-            入力：input/ の PDF と SHA-256
+            入力：input/ の PDF と、その場で計算した SHA-256
             3表・部位表：analysis/*.json の中身
-            成果物一覧：out/ の rev01 のファイルと、サイズ・SHA-256
+            成果物一覧：out/ の rev（引数）のファイルと、サイズ・SHA-256（記録の md 自身は含めない）
             質問：unresolved の全件。open は「保留・仮採用」、answered は「回答（user_quote 付き）」
             実行履歴：script_runs（どのスクリプトを、いつ、成功か失敗か）
         Agent が書く部分：memo（採用理由や気づきを書いた文章（事実ではなくAgentの主張として記録される）。
@@ -62,11 +62,15 @@ def build_record(run_id:str, rev:str, memo:str) ->dict | str:
         rev      進行中のバージョン番号（例：rev01 など）。
         memo     Agentが記録しているmemo
     Returns:
-        dict: 記録した内容
+        dict:   "md":str       保存したfile名
+                "output":int   成果物一覧の件数（md は除く）
+                "open": int    未解決の疑問の個数
         エラーの場合はエラーを返す。
     """
     if not run_id:
         return "run_idを指定してください。"
+    if not re.fullmatch(r"\d{8}-\d{4}-[0-9a-z]+", run_id):
+        return f"run_idの形が正しくありません(例:20261213-2004-43f)。現在の形:{run_id}"
     if not rev:
         return "revを指定してください。"
     if not re.fullmatch(r"rev\d{2,}",rev):
@@ -80,10 +84,14 @@ def build_record(run_id:str, rev:str, memo:str) ->dict | str:
     state = open_workflow_state(run_id)
     if isinstance(state, str):
         return f"workflow_state.jsonを取得できませんでした。エラー：{state}"
-    input_sha256 = state["input_sha256"]
+    input_sha256 = hashlib.sha256(input_path[0].read_bytes()).hexdigest()
+    recorded_sha256 = state.get("input_sha256")
+    if recorded_sha256 and recorded_sha256 != input_sha256:
+        return (f"input/ の PDF の SHA-256（{input_sha256[:8]}）が、workflow_state.json の記録"
+                f"（{recorded_sha256[:8]}）と違います。PDF が差し替わった可能性があります。人に確認してください。")
     analysis_path = list(project_path[0].glob("analysis/*.json"))
     if not analysis_path:
-        return f"{analysis_path}にファイルがありませんでした。"
+        return "analysisにjsonファイルがありませんでした。"
     analysis = {}
     for path in analysis_path:
         if path.suffix == ".json":
@@ -94,27 +102,27 @@ def build_record(run_id:str, rev:str, memo:str) ->dict | str:
     out_datas += list(out_path.glob(f"*_{rev}_*"))
     outputs = []
     for out in out_datas:
+        if out.suffix == ".md":
+            continue
         sha = hashlib.sha256(out.read_bytes()).hexdigest()[:8]
         size = os.path.getsize(out)
         outputs.append({"file":out.name, "size":size, "hash":sha})
     if not outputs:
         return f"{out_path.name}に{rev}の生成物が、まだありません。"
-    unresolved = state["unresolved"]
-    script_runs = state["script_runs"]
-    process = {"input":input_path[0].name,
-               "input_hash":input_sha256,
-               "analysis":analysis,
-               "outputs":outputs,
-               "unresolved":unresolved,
-               "script_runs":script_runs
-               }
+    unresolved = state.get("unresolved",[])
+    script_runs = state.get("script_runs",[])
+    input_file = input_path[0].name
     process_path = out_path / f"判断根拠と処理記録_{rev}.md"
     if process_path.exists():
         return f"{process_path}がすでにあります。別のrevをつくるか、人に消してもらってください。"
-    result = format_record_md(run_id, rev, process["input"], input_sha256, analysis,
+    result = format_record_md(run_id, rev, input_file, input_sha256, analysis,
                               outputs, unresolved, script_runs, memo)
+    open_counts = 0
+    for ur in unresolved:
+        if ur.get("status","") == "open":
+            open_counts += 1
     process_path.write_text(result, encoding="utf-8")
-    return process
+    return {"md":process_path.name, "output":len(outputs),"open":open_counts}
 
 
 @mcp.tool()
