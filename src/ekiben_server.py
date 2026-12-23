@@ -124,6 +124,76 @@ def build_record(run_id:str, rev:str, memo:str) ->dict | str:
     process_path.write_text(result, encoding="utf-8")
     return {"md":process_path.name, "output":len(outputs),"open":open_counts}
 
+@mcp.tool()
+def check_outputs(run_id:str, rev:str) ->dict | str:
+    """
+    ④が終わったか確認するときに使います。必要なoutputがそろっているか確認するためのツール。
+    ツールはpresent(すでにできている成果)とmissing(足りない成果)を返します。
+    Args:
+            run_id   プロジェクトのrun_id
+            rev      進行中のバージョン番号（例：rev01 など）。
+        Returns:
+            dict:   "rev":str      確認したバージョン番号
+                    "present":list すでにできている成果物list:[部品番号, 種類] の組（例 ["P01","dxf"]）
+                    "missing":list まだできていない成果のlist:[部品番号, 種類] の組（例 ["P01","dxf"]）
+                    presentに修正指示用のpngが入ることもある。
+            エラーの場合はエラーを返す。
+    """
+    if not run_id:
+        return "run_idを指定してください。"
+    if not re.fullmatch(r"\d{8}-\d{4}-[0-9a-z]+", run_id):
+        return f"run_idの形が正しくありません(例:20261213-2004-43f)。現在の形:{run_id}"
+    if not rev:
+        return "revを指定してください。"
+    if not re.fullmatch(r"rev\d{2,}",rev):
+        return f"revを正しい形にしてください(例:rev01)。現在の形:{rev}"
+    project_path = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_path:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    parts_path = project_path[0] / "analysis/parts.json"
+    if not parts_path.exists():
+        return f"{run_id}のanalysisにparts.jsonがありません。"
+    with open(parts_path, "r", encoding="utf-8") as f:
+        parts = json.load(f)
+    parts_names = [part["部品番号"] for part in parts]
+    out_path = project_path[0] / "out"
+    out_datas = list(out_path.glob(f"*_{rev}.*"))
+    out_datas += list(out_path.glob(f"*_{rev}_*"))
+    outputs = []
+    for out in out_datas:
+        outputs.append(out.name)
+    file_types = ["dxf","pdf","png" ]
+    goal = []
+    for parts_name in parts_names:
+        for type in file_types:
+            goal.append((parts_name, type))
+    presents = []
+    missing = []
+    for out in outputs:
+        outs = out.split("_")
+        if outs[0] in parts_names:
+            if out.endswith(".dxf"):
+                presents.append((outs[0],"dxf"))
+            elif out.endswith(".png"):
+                presents.append((outs[0],"png"))
+            elif out.endswith(".pdf"):
+                presents.append((outs[0],"pdf"))
+            else:
+                pass
+    for g in goal:
+        if not g in presents:
+            missing.append(g)
+    if f"部品リスト_{rev}.csv" in outputs:
+        presents.append(("部品リスト","csv"))
+    else:
+        missing.append(("部品リスト","csv"))
+    if f"判断根拠と処理記録_{rev}.md" in outputs:
+        presents.append(("判断根拠と処理記録","md"))
+    else:
+        missing.append(("判断根拠と処理記録","md"))
+    return {"rev":rev, "present":presents, "missing":missing}
+
+
 
 @mcp.tool()
 def check_environment() -> str:
