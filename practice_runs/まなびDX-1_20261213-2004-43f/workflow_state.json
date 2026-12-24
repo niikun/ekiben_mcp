@@ -283,5 +283,22 @@
       "output": "dims: [50.0, 138.0, 14.0, 16.5, 12.0, 20.0, 20.0]\nnon-ascii strings: []",
       "on": "ezdxf"
     }
-  ]
+  ],
+  "under_lay": {
+    "names": [
+      {
+        "dxf": "まなびDX-1_下図_p1.dxf",
+        "lines": 377,
+        "curves": 38,
+        "rects": 0,
+        "texts": 29,
+        "page_size_mm": [
+          1401.2,
+          990.6
+        ]
+      }
+    ],
+    "pt_per_mm": 0.85,
+    "scale_basis": "extract_page の寸法線の長さ÷寸法値（2026-12-14）：250→212.6pt、150→127.5pt、160→136.1pt、100→85.1pt、いずれも約0.850 pt/mm。analysis/dimensions.json の「線の長さ187.1pt=220」(0.8505) とも一致。"
+  }
 }

@@ -20,6 +20,7 @@ from ezdxf import bbox
 from mcp.server.mcpserver import Image, MCPServer
 from feature_png import draw_features_png
 from record_md import format_record_md
+from underlay_dxf import pdf_page_to_dxf
 
 FREECADCMD = Path("/mnt/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe")
 INSPECT_SCRIPT = Path(__file__).parent / "freecad_inspect.py"
@@ -326,6 +327,72 @@ def pdf_to_png(pdf_path:str, page:int, dpi: int = 150) -> str:
         out = OUT_DIR/f"{pdf.stem}_p{page}.png"
         pix.save(out)
     return str(out)
+
+@mcp.tool()
+def make_underlay_dxf(run_id: str, page: int, pt_per_mm: float, scale_basis: str) -> dict | str:
+    """
+    原図pdfから下図を作成するときに使うツール。pdfの線・文字を尺度でmmに直して、dxfに直して写して灰色にする。
+    Args:
+        run_id       プロジェクトのrun_id
+        page         対象のページ
+        pt_per_mm    実物 1mm が紙の上で何 pt か。
+        scale_basis  pt_per_mmを決めた根拠
+    Returns:
+        dict:   
+            names:list[dict]   
+                dxf  :           ファイルの名前のリスト
+                lines:           描いたlineの数
+                curves:          描いたcurveの数
+                rects:      描いた四角形の数
+                texts:           textの数
+                page_size_mm:    1pageのサイズ
+            pt_per_mm    寸法線の長さ(pt) / 寸法値(mm)
+            scale_basis  pt_per_mmを決めた根拠
+        エラーの場合は、strでエラーの理由を返す。
+    """
+    if not run_id:
+        return "run_idを指定してください。"
+    if not re.fullmatch(r"\d{8}-\d{4}-[0-9a-z]+", run_id):
+        return f"run_idの形が正しくありません(例:20261213-2004-43f)。現在の形:{run_id}"
+    if not page:
+        return "pageを指定してください。"
+    if not pt_per_mm:
+        return "pt_per_mmを指定してください。"
+    if not 0 < pt_per_mm < 5:
+        return f"{pt_per_mm}は0～5で指定してください。"
+    if not scale_basis.strip():
+        return "scale_basisを指定してください。"
+    project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_dir:
+        return f"{run_id}に合致するプロジェクトがありません。"
+    input_dir = project_dir[0] / "input"
+    if not input_dir.exists():
+        return f"{run_id}に、{input_dir}がありません。"
+    pdf_paths = list(input_dir.glob(f"*.pdf"))
+    if not pdf_paths:
+        return f"{input_dir}にpdfがありません。"
+    with pymupdf.open(pdf_paths[0]) as doc:
+        if not 1 <= page <= doc.page_count:
+            return f"{pdf_paths[0]}の{page}は1-{doc.page_count}で指定してください。"
+    outputs = []
+    state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return f"{run_id}のworkflow_state.jsonを開くことができませんでした。エラー:{state}"
+    work_dir = project_dir[0] / "work"
+    work_dir.mkdir(exist_ok=True)
+    dst = work_dir / f"{pdf_paths[0].stem}_下図_p{page}.dxf"
+    try:
+        output = pdf_page_to_dxf(pdf_paths[0], page, pt_per_mm, dst)
+        outputs.append(output)
+    except Exception as e:
+        return f"{pdf_paths[0]}のpdfをdxfにする際にエラーが生じました.同じ下図がある場合、作り直すなら人が消してください{e}"
+    results = {"names":outputs, "pt_per_mm":pt_per_mm, "scale_basis":scale_basis}
+    state["under_lay"] = results
+    res = write_workflow_state(run_id, state)
+    if isinstance(res, str):
+        return f"workflow_state.jsonに{results}を保存できませんでした。エラー：{res}"
+    return results
+
 
 @mcp.tool()
 def view_pdf_page(pdf_path:str, page:int, dpi:int=100) -> Image| str:
@@ -1433,9 +1500,6 @@ def write_workflow_state(run_id:str, state: dict) -> None | str:
     with open(workflow_state_path, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
     return None
-
- 
-
 
 if __name__=="__main__":
     mcp.run(transport="stdio")
