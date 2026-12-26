@@ -668,11 +668,13 @@ def render_part_pdf(run_id: str, part_id: str, name: str) -> dict | str:
 
 
 @mcp.tool()
-def view_dxf(run_id:str, name:str) -> Image | str:
+def view_dxf(run_id:str, name:str, target:Literal["out","work"]="out") -> Image | str:
     """dxfファイルを作成したときに、中身を確認するために使うツール。
+    targetで確認先を変更できる。
     Args: 
         run_id: str  プロジェクトのrun_id
         name : str  確認したいdxfのファイル名（例:example.dxf）
+        target:Literal["out","work"]  out:部品図などの成果を確認、work: 下図を確認。
     Returns:
         img :Image  画像
         エラーのときはその理由をstrで返す。
@@ -688,12 +690,12 @@ def view_dxf(run_id:str, name:str) -> Image | str:
     project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
     if not project_dir:
         return f"{run_id}に該当するプロジェクトがありません。"
-    out_dir = project_dir[0]/ "out"
-    if not out_dir.exists():
-        return f"{out_dir}がありません。"
-    dxf_path = out_dir / f"{name}"
+    target_dir = project_dir[0]/ target
+    if not target_dir.exists():
+        return f"{target_dir}がありません。"
+    dxf_path = target_dir / f"{name}"
     if not dxf_path.exists():
-        return f"{out_dir}に{name}がありません。確認してください。"
+        return f"{target_dir}に{name}がありません。確認してください。"
     if dxf_path.name != name:
         return f"{name}はファイル名だけにしてください。"
     try:
@@ -719,13 +721,15 @@ def get_text(e) -> str:
         return e.text
 
 @mcp.tool()
-def check_dxf(run_id:str, name:str) -> dict | str:
+def check_dxf(run_id:str, name:str, target:Literal["out","work"]="out") -> dict | str:
     """
     保存済みのDXFファイルを、/analysisの3表（寸法対応表など）と照合したいとき、DXFに入った実際の情報を確認するために使うツール。
     run_python で DXF を保存したあとに使う。見た目は view_dxf、数値はこの道具で確認する。
+    下図のdxf確認をしたいときは、target="work"にすれば、切り替えて使える。
     Args: 
-        run_id : str  projectのrun_id
-        name: str  dxfファイルの名前。
+        run_id : str                     projectのrun_id
+        name: str                        dxfファイルの名前。
+        target:Literal["out","work"]     out:部品図などの成果物。work:下図。
     Returns:
         dict:
             layers: dict[str,int]        レイヤー名ごとの図形の数
@@ -733,7 +737,8 @@ def check_dxf(run_id:str, name:str) -> dict | str:
             circles: list                円の [レイヤー, 直径, 中心x, 中心y]
             dimensions: list[float]      寸法の測定値(mm)
             non_ascii: list[str]         半角以外の文字を含む文字列（図面と寸法ブロックの中） get_textを使います。
-        errorの場合は、strで理由を出力します。
+            outline_vertices             OUTLINEレイヤーの折れ線ごとの頂点の座標の一覧。頂点だけ。頂点の間の円弧（長穴の端など）は含まない。
+            errorの場合は、strで理由を出力します。
     """
     if not run_id:
         return "run_idを指定してください。"
@@ -746,7 +751,7 @@ def check_dxf(run_id:str, name:str) -> dict | str:
     project_dir = list(RUNS_DIR.glob(f"*_{run_id}"))
     if not project_dir:
         return f"{run_id}に合致するプロジェクトがありません。"
-    dxf_path = project_dir[0] / "out"/ name
+    dxf_path = project_dir[0] / target / name
     if dxf_path.name != name:
         return f"{name}が不正なpathになっています。"
     if not dxf_path.exists():
@@ -779,7 +784,11 @@ def check_dxf(run_id:str, name:str) -> dict | str:
                 if not current_text in nonascii_text:
                     if not current_text.isascii():
                         nonascii_text.append(current_text)
-        return {"layers":layers, "circles":circles, "dimensions":dimensions, "outline_size":outline_size,  "non_ascii":nonascii_text}
+        outline_vertices = []
+        for e in msp.query("LWPOLYLINE[layer=='OUTLINE']"):
+            points = e.get_points("xy")
+            outline_vertices.append(points)
+        return {"layers":layers, "circles":circles, "dimensions":dimensions, "outline_size":outline_size,  "non_ascii":nonascii_text, "outline_vertices":outline_vertices}
     except Exception as e:
         return f"{dxf_path}を確認することができませんでした。エラー：{e}"   
      
@@ -1456,6 +1465,141 @@ def run_python(run_id:str, name:str) -> dict | str:
         return f"workflow_state.jsonに保存できませんでした。:{result}"
     return response 
 
+@mcp.tool()
+def place_part(run_id:str, part_id:str, dxf_name:str, x:float, y:float, rotation:Literal[0, 90, 180, 270], basis:str) -> dict | str:
+    """
+    部品図を下図に作成するときに、置き方を記録するためのツール。
+    置くときは、原点を中心に反時計回りに回して（rotation）から、(x,y)動かす
+    Args:
+        run_id:    プロジェクトのrun_id
+        part_id:   部品のID
+        dxf_name:  置く部品図のdxfの名前。
+        x:         部品図の原点を置く下図の位置（ｘ方向　単位mm）
+        y:         部品図の原点を置く下図の位置（ｙ方向　単位mm）
+        rotation:  部品を反時計回りに回す角度（単位：°）
+        basis:     配置する根拠
+    Returns:
+        dict:
+            part_id:   置いた部品のID
+            dxf_name:  置いた部品図のdxfの名前。
+            x:         部品図の原点を置いた下図の位置（ｘ方向　単位mm）
+            y:         部品図の原点を置いた下図の位置（ｙ方向　単位mm）
+            rotation:  部品を反時計回りに回した角度（単位：°）
+            basis:     配置した根拠
+        エラーの場合は理由をstrで戻す。
+    """
+    if not run_id:
+        return "run_idを指定してください。"    
+    if not re.fullmatch(r"\d{8}-\d{4}-[0-9a-z]+", run_id):
+        return f"run_idの形が正しくありません(例:20261213-2004-43f)。現在の形:{run_id}"
+    project_paths = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_paths:
+        return f"{run_id}が含まれるプロジェクトがありません。"
+    analysis_paths = project_paths[0] / "analysis"
+    if not analysis_paths.exists():
+        return f"{analysis_paths}がありません。"
+    parts_path = analysis_paths / "parts.json"
+    if not parts_path.exists():
+        return f"{parts_path}にparts.jsonがありません。"
+    with open(parts_path, "r", encoding="utf-8") as f:
+        parts = json.load(f)
+    parts_ids = [part["部品番号"] for part in parts]    
+    if not part_id:
+        return f"part_idを指定してください。"
+    if not part_id in parts_ids:
+        return f"{part_id}に合致する部品がありません。存在している部品:{parts_ids}"
+    if not dxf_name:
+        return f"dxf_fileを指定してください。"
+    if not dxf_name.endswith(".dxf"):
+        return f"{dxf_name}がdxfファイルではありません。"
+    if not dxf_name.startswith(f"{part_id}_"):
+        return f"dxfファイルの名前:{dxf_name}と、部品ID:{part_id}が適合しません。"
+    out_path = project_paths[0] / "out"
+    if not out_path.exists():
+        return f"{out_path}がありません。"
+    dxf_path = out_path / dxf_name
+    if dxf_path.name != dxf_name:
+        return f"{dxf_name}が不正です。"
+    if not dxf_path.exists():
+        return f"{dxf_path}にファイルがありません。"
+    if not basis.strip():
+        return "basisを指定してください。"
+    state = open_workflow_state(run_id)
+    if isinstance(state, str):
+        return f"{run_id}のworkflow_state.jsonを開くことができませんでした。エラー:{state}"
+    state_placements = state.get("placements",[])
+    new_placements = []
+    for placement in state_placements:
+        if placement["part_id"] != part_id:
+            new_placements.append(placement)
+    new_placement = {"part_id":part_id, "dxf_name":dxf_path.name, "x":x, "y":y, "rotation": rotation, "basis":basis}
+    new_placements.append(new_placement)
+    state["placements"] = new_placements
+    output = write_workflow_state(run_id, state)
+    if isinstance(output, str):
+        return f"{run_id}のworkflow_state.jsonを保存することができませんでした。エラー:{output}"
+    return new_placement
+
+@mcp.tool()
+def find_underlay_lines(run_id: str, dxf_name:str, length: float, tolerance: float = 0.5) -> dict | str:
+    """
+    place_partツールの、ｘ、ｙを決めるときに使います。下図の中から、ほしい線の長さと許容範囲をもとに、候補の線の始点と終点の座標と線の長さなどを返します。
+    座標の単位：mm　下図の左下が原点。yは上向き。
+    図面の1本の辺が、中心線などで途中から2本以上の線に分かれていることがある。0件のときは、短い長さ（半分など）でも探す。
+        Args:
+        run_id:    プロジェクトのrun_id
+        dxf_name:  下図のdxfファイルの名前。
+        length:    探したい線の長さ（mm）。
+        tolerance: 長さについて許容する誤差（mm）。
+    Returns:
+        length:    探したい線の長さ
+        tolerance: 長さの許容誤差
+        count:     候補の線の数
+        lines:list[dict]
+            start:     候補の線の始点の座標
+            end:       候補の線の終点の座標
+            length:    候補の線の長さ
+    """
+    if not run_id:
+        return "run_idを指定してください。"    
+    if not re.fullmatch(r"\d{8}-\d{4}-[0-9a-z]+", run_id):
+        return f"run_idの形が正しくありません(例:20261213-2004-43f)。現在の形:{run_id}"
+    if length < tolerance:
+        return f"length:{length}は、tolerance:{tolerance}より大きくないといけません。"
+    if tolerance < 0 or tolerance >= 5:
+        return f"tolerance:{tolerance}は0~5までの数字でないといけません。"
+    project_paths = list(RUNS_DIR.glob(f"*_{run_id}"))
+    if not project_paths:
+        return f"{run_id}が含まれるプロジェクトがありません。"
+    work_path = project_paths[0] / "work"
+    if not work_path.exists():
+        return f"{run_id}のプロジェクトにworkフォルダがありません。"
+    dxf_path = work_path / dxf_name
+    if not dxf_path.name == dxf_name:
+        return f"dxf_name:{dxf_name}が不正です。"
+    if not dxf_name.endswith(".dxf"):
+        return f"dxf_name:{dxf_name}がdxfファイルではありません。"
+    if not dxf_path.exists():
+        return f"workフォルダに、{dxf_name}ファイルがありません。"
+    expected = []
+    line_count = 0
+    try:
+        doc = ezdxf.readfile(dxf_path)
+        msp = doc.modelspace()
+        for line in msp.query("LINE"):
+            start = (round(line.dxf.start.x, 1), round(line.dxf.start.y, 1))
+            end = (round(line.dxf.end.x, 1), round(line.dxf.end.y, 1))
+            line_length = round(line.dxf.start.distance(line.dxf.end),1)
+            if length - tolerance <= line_length and line_length <= length + tolerance:
+                expected.append({"start":start, "end":end, "length":line_length})
+                line_count += 1
+    except Exception as e:
+        return f"{dxf_name}からLINEの抽出に失敗しました。エラー：{e}"
+    if line_count > 30:
+        return f"候補の線が、{line_count}本になりました。{tolerance}を小さくしてください。"
+    return {"length":length, "tolerance":tolerance, "count":line_count, "lines":expected}
+
+
 def open_workflow_state(run_id: str) ->dict | str :
     """
     タスクの状態を確認するときやタスクの状況を更新するとき、
@@ -1497,8 +1641,8 @@ def write_workflow_state(run_id:str, state: dict) -> None | str:
     workflow_state_path = Path(f"{project_paths[0]}/workflow_state.json")
     if not workflow_state_path.exists():
         return f"{project_paths[0]}にworkflow_state.jsonがありません。"
-    with open(workflow_state_path, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+    text = json.dumps(state,ensure_ascii=False, indent=2)
+    workflow_state_path.write_text(text, encoding="utf-8")
     return None
 
 if __name__=="__main__":
