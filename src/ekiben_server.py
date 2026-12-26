@@ -704,8 +704,8 @@ def view_dxf(run_id:str, name:str, target:Literal["out","work"]="out") -> Image 
         for style in doc.styles:
             style.dxf.font = "msgothic.ttc"
         backend = dxf_pymupdf.PyMuPdfBackend()
-        cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE,
-                                color_policy=config.ColorPolicy.BLACK)
+        # 色は DXF のまま描く（下図の灰色と、重ねた部品の色を見分けるため）
+        cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE)
         Frontend(RenderContext(doc), backend,config=cfg).draw_layout(doc.modelspace())
         page = layout.Page(297,210,layout.Units.mm,margins=layout.Margins.all(10))
         png = backend.get_pixmap_bytes(page, fmt="png", dpi=100)
